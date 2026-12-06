@@ -371,6 +371,7 @@ Every device is a Hotspot user named after its **MAC address** (the IP address i
 - Guests can't reach your LAN, your VPN networks, or the admin pages of the Starlink dish or the MTN router (all private and CGNAT ranges are blocked).
 - Guests can't see each other: client isolation is on for each radio, and a bridge filter blocks guest-to-guest traffic across radios.
 - Your own devices stay fast: all guests together are capped at `FZTotalDown` / `FZTotalUp`.
+- Guest queues use fq-codel, so pages and calls stay responsive even while a guest is using their full speed.
 
 ### Install
 
@@ -468,7 +469,7 @@ The page sources are in `src/portal/` in the repository. `FZ-Page` writes them i
 - **Network:** bridge `fz-bridge`, WiFi interfaces `fz-<radio>`, address/pool/DHCP `fz-pool` / `fz-dhcp`, bridge filter `FZ`
 - **Hotspot:** server and profile `FZ`, user profile `FZ-Free`, users with comment `FZ-Auto`, pages in `fz/`
 - **Firewall:** filter `FZ-In`, `FZ-Fwd`, `FZ-Hold`; mangle `FZ-VPN`, `FZ-MSS`; NAT `FZ-VPN-NAT`; address lists `FZ-Net`, `FZ-Block`; IPv6 filter `FZ-In`
-- **Queue:** `FZ-Guests` (parent of one queue per device)
+- **Queue:** `FZ-Guests` (parent of one queue per device), queue type `FZ-fq` (fq-codel)
 - **VPN (own mode):** interface `FZWGIf`, routing table `FZ-VPN`, route `FZ-VPN-Default`
 
 ---

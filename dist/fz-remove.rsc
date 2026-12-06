@@ -39,6 +39,7 @@
 /ip firewall address-list remove [find list="FZ-Block"]
 :do { /ipv6 firewall filter remove [find comment="FZ-In"] } on-error={}
 /queue simple remove [find name="FZ-Guests"]
+/queue type remove [find name="FZ-fq"]
 /ip route remove [find comment="FZ-VPN-Default"]
 /routing table remove [find name="FZ-VPN"]
 /ip address remove [find comment~"^FZ-WG"]

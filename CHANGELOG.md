@@ -12,6 +12,8 @@
   - Guests limited to DHCP, DNS and the login page; LAN, private ranges, guest-to-guest traffic, MAC Winbox and neighbour discovery blocked
 - `FO-Apply`: the free WiFi hotspot no longer counts as a LAN captive portal for the shield rule
 - Build: long lines in the installers are wrapped
+- Free WiFi: the hotspot's own catch-all queue is switched off (`install-hotspot-queue=no`), so per-device and total speed limits apply
+- Free WiFi: guest queues use fq-codel (queue type `FZ-fq`) for low delay when a guest fills their limit
 
 ## 2.0.0 (2026-11-14)
 
