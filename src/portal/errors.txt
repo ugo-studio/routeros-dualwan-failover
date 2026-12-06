@@ -1,0 +1,17 @@
+# Free WiFi: short codes, turned into friendly text by login.html
+internal-error = FZ_ERROR
+config-error = FZ_ERROR
+not-logged-in = FZ_ERROR
+ippool-empty = FZ_ERROR
+shutting-down = FZ_ERROR
+user-session-limit = FZ_BUSY
+license-session-limit = FZ_ERROR
+wrong-mac-username = FZ_USER
+chap-missing = FZ_ERROR
+invalid-username = FZ_USER
+invalid-mac = FZ_USER
+uptime-limit = FZ_TIME
+traffic-limit = FZ_DATA
+radius-timeout = FZ_ERROR
+auth-in-progress = FZ_WAIT
+radius-reply = FZ_ERROR

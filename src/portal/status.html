@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head>
+@@style@@
+<meta http-equiv="refresh" content="60">
+</head><body><main>
+<h1><b>&#9679;</b> @@brand@@</h1>
+<p>You're online.</p>
+<p>$(if session-time-left)Time left today: $(session-time-left)<br>$(endif)$(if remain-bytes-total)Data left today: <span id="d">$(remain-bytes-total)</span>$(endif)</p>
+<small>Your free allowance renews at @@reset@@.</small>
+</main>
+<script>var d=document.getElementById("d");if(d){var v=+d.textContent;if(v>=0)d.textContent=v>=1048576?Math.floor(v/1048576)+" MB":Math.floor(v/1024)+" KB"}</script>
+</body></html>

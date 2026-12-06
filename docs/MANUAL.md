@@ -2,7 +2,7 @@
 
 **Architecture:** Sub-second Starlink → MTN failover + configurable switch-back + VPN Shield with switchable WireGuard profiles + Captive Portal
 **Written for:** RouterOS 7.24.x on a hAP ac² (works on any RouterOS 7.24+ router)
-**Files:** `fo-cleanup-v1.rsc` (removes the v1 setup) · `fo-install-v2.rsc` (installs v2) · `fo-wg-import.rsc` (saves your live VPN as a profile)
+**Files:** `fo-cleanup-v1.rsc` (removes the v1 setup) · `fo-install-v2.rsc` (installs v2) · `fo-wg-import.rsc` (saves your live VPN as a profile) · `fz-install.rsc` / `fz-remove.rsc` (optional free WiFi add-on, [section 12](#12-free-wifi-freemium-add-on))
 
 ---
 
@@ -286,7 +286,7 @@ Expect `FO: Starlink lost, now on MTN` within about a second, and `FO: Starlink 
 
 ## 8. Captive Portal (Voucher System)
 
-v2 handles the Hotspot/VPN conflict automatically. With `FOHotspot "auto"`, `FO-Apply` adds `hotspot=auth` to the shield rule whenever a Hotspot server exists, so unauthenticated users see the login page before their traffic enters the tunnel. **After you create (or remove) the Hotspot, run `FO-Apply` once.**
+v2 handles the Hotspot/VPN conflict automatically. With `FOHotspot "auto"`, `FO-Apply` adds `hotspot=auth` to the shield rule whenever a Hotspot server exists, so unauthenticated users see the login page before their traffic enters the tunnel. **After you create (or remove) the Hotspot, run `FO-Apply` once.** The free WiFi add-on's own hotspot (`FZ`, [section 12](#12-free-wifi-freemium-add-on)) sits on a separate guest network and is ignored here.
 
 ### Step 1: Configure the Hotspot
 
@@ -347,6 +347,129 @@ Everything v2 creates (comments or names):
 - **Global variables:** `FO*`, `WGProfiles`, `WGActive`, `WGPick`, `WGImportName`
 
 **Where to add your own exceptions:** add an address to the `FO-Local` address list (**IP → Firewall → Address Lists**) to keep it out of the VPN. Entries you add yourself are never touched by `FO-Apply`.
+
+---
+
+## 12. Free WiFi (freemium add-on)
+
+An optional add-on that turns the router into a free public WiFi with a daily allowance per device. It is the first step towards WiFi reselling: paid plans can be added later on the same guest network. Every object it creates is named or commented `FZ…`.
+
+### What guests get
+
+- A separate WiFi network (default name **Zuma Free WiFi**) on its own subnet (`10.77.0.0/23`).
+- **auto** login (default): guests are online as soon as they join, and the page only appears when they hit a limit. **click** login shows a "Connect free" page about once a day.
+- A daily allowance per device: online time, data, and speed. The page says when it renews.
+- Guests never see the words Starlink or MTN. When service is paused, the page says "short break" or "closed right now".
+
+### How devices are told apart
+
+Every device is a Hotspot user named after its **MAC address** (the IP address is not used, because it changes). Phones use a random MAC, but by default they keep the same one for each WiFi network, so a phone keeps its allowance all day. Someone who deliberately forgets the network, or turns on a rotating MAC, gets a fresh allowance. The **total** speed cap for all guests keeps that cheap for you. Devices that have left are forgotten at the daily renewal, so the user list stays short.
+
+### Security
+
+- Guests can reach the router only for DHCP, DNS and the login page. Winbox, WebFig, SSH, the API, MAC Winbox, MAC Telnet and neighbour discovery are all closed to them, over both IPv4 and IPv6.
+- Guests can't reach your LAN, your VPN networks, or the admin pages of the Starlink dish or the MTN router (all private and CGNAT ranges are blocked).
+- Guests can't see each other: client isolation is on for each radio, and a bridge filter blocks guest-to-guest traffic across radios.
+- Your own devices stay fast: all guests together are capped at `FZTotalDown` / `FZTotalUp`.
+
+### Install
+
+Install or upgrade the failover first (`fo-install-v2.rsc`), then:
+
+```routeros
+/import file-name=fz-install.rsc
+/system script run FZ-Status
+```
+
+Re-importing is safe: your **FreeWiFi-Settings** are kept. To take the add-on off completely, run `/import file-name=fz-remove.rsc`. The failover and your VPN profiles are not touched.
+
+### The control panel (FreeWiFi-Settings)
+
+All settings live in **System → Scripts → FreeWiFi-Settings**. Change the values, then run **FZ-Apply**. In WebFig or Winbox that means opening the script, editing, pressing OK, then opening **FZ-Apply** and pressing **Run Script**.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `FZEnabled` | `"yes"` | `"no"` switches the guest WiFi off. `FZ-Toggle` flips it without editing |
+| `FZHours` | `"always"` | Opening hours such as `"06:00-23:00"`. Overnight works (`"18:00-02:00"`). Needs the clock synced (NTP is switched on for you) |
+| `FZBrand` / `FZSSID` | `Zuma WiFi` / `Zuma Free WiFi` | Name on the page / WiFi network name |
+| `FZWiFiPass` | `""` | `""` = open network, or a password of 8+ characters |
+| `FZRadios` | `"auto"` | Radios that carry the guest WiFi, e.g. `"wlan1,wlan2"` |
+| `FZLogin` | `"auto"` | `"auto"` = no page until a limit is hit, `"click"` = "Connect free" button |
+| `FZDailyTime` | `"1h"` | Online time per device per day (`"0"` = no limit). The clock stops after `FZIdle` without traffic |
+| `FZDailyMB` | `300` | Data per device per day in MB (`0` = no limit) |
+| `FZSpeedDown` / `FZSpeedUp` | `2M` / `1M` | Speed per device |
+| `FZTotalDown` / `FZTotalUp` | `10M` / `3M` | All guests together |
+| `FZResetTime` | `"00:00"` | When the daily allowance renews |
+| `FZBackup` | `"short"` | What guests do when Starlink drops (see below) |
+| `FZGraceSec` | `60` | How long a drop counts as "short" |
+| `FZBackupMB`, `FZBackupDown/Up`, `FZBackupTotalDown/Up` | `50`, `512k/256k`, `2M/1M` | Lower limits on MTN (only with `"always"`) |
+| `FZVPN` | `"off"` | VPN for guest traffic (see below) |
+| `FZWGProfile` / `FZWGIf` | `""` / `wg-guest` | Profile and tunnel name for `FZVPN "own"` |
+| `FZGateway`, `FZNetwork`, `FZPool`, `FZLease` | `10.77.0.1`, `10.77.0.0/23`, … | Guest network. Only change it if it clashes |
+
+### When Starlink drops (FZBackup)
+
+| `FZBackup` | Short drop (under `FZGraceSec`) | Long drop |
+| --- | --- | --- |
+| `"never"` | Guest traffic pauses (Starlink only) | The page says "short break" until Starlink is back |
+| `"short"` (default) | Guests ride MTN | The page says "short break" until Starlink is back |
+| `"always"` | Guests ride MTN | Guests stay online with the backup limits |
+
+When Starlink is back (after the failover's `FOHoldSec`), guests return to normal by themselves.
+
+### VPN for guests (FZVPN)
+
+| `FZVPN` | Guest traffic |
+| --- | --- |
+| `"off"` | Straight out |
+| `"shield"` | Follows the LAN VPN shield: in the tunnel whenever the LAN is |
+| `"lan"` | Always in the LAN's tunnel (`FOWGIf`) |
+| `"own"` | Always in a separate tunnel (`FZWGIf`) built from the WG-Profiles profile in `FZWGProfile`. Use a different profile (a different key) from the LAN's, because two tunnels can't share one key |
+
+While a tunnel is paused (`FO-VPN-Toggle`, or the interface disabled), guests go straight out.
+
+### Daily use
+
+| Task | Command |
+| --- | --- |
+| Status | `/system script run FZ-Status` |
+| Switch free WiFi on/off | `/system script run FZ-Toggle` |
+| Apply changed settings | `/system script run FZ-Apply` |
+| Renew everyone's allowance now | `/system script run FZ-Reset` |
+| See who is online | **IP → Hotspot → Active** (server `FZ`) |
+| Block one device for good | **IP → Hotspot → Users**: open its MAC, set its comment to anything other than `FZ-Auto`, and disable it |
+
+`FZ-Status` reports one of these states:
+
+- **open**: normal.
+- **backup**: on MTN with the backup limits.
+- **offline**: Starlink has been down too long.
+- **closed**: outside opening hours, or the clock is not synced yet.
+- **off**: switched off.
+
+### Guest pages
+
+The page sources are in `src/portal/` in the repository. `FZ-Page` writes them into the hotspot folder (`fz/`) each time the state changes, so edits made on the router are overwritten. Change the files in the repository and rebuild instead.
+
+### Free WiFi troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| State stays `closed` with `FZHours` set | **System → NTP Client** must show `synchronized` |
+| No guest WiFi network appears | `FZ-Apply` logs which radios it used. Set `FZRadios` by hand, and check that the main WiFi is enabled |
+| Guests join but get no internet | `FZ-Status`: is `Traffic held` "yes"? (state not `open`, or `FZBackup "never"` during a drop) |
+| A guest says the allowance is used up | **IP → Hotspot → Users**: their MAC entry shows uptime and bytes. Run `FZ-Reset` to renew everyone |
+| `FZ-Apply` stops with a message | It checks every setting first and names the one to fix. Nothing is changed when it stops there |
+
+### Free WiFi objects
+
+- **Scripts:** `FreeWiFi-Settings`, `FZ-Apply`, `FZ-Tick`, `FZ-Mode`, `FZ-Page`, `FZ-Reset`, `FZ-Toggle`, `FZ-Status`
+- **Schedulers:** `FZ-Tick` (1s), `FZ-Reset` (daily at `FZResetTime`)
+- **Network:** bridge `fz-bridge`, WiFi interfaces `fz-<radio>`, address/pool/DHCP `fz-pool` / `fz-dhcp`, bridge filter `FZ`
+- **Hotspot:** server and profile `FZ`, user profile `FZ-Free`, users with comment `FZ-Auto`, pages in `fz/`
+- **Firewall:** filter `FZ-In`, `FZ-Fwd`, `FZ-Hold`; mangle `FZ-VPN`, `FZ-MSS`; NAT `FZ-VPN-NAT`; address lists `FZ-Net`, `FZ-Block`; IPv6 filter `FZ-In`
+- **Queue:** `FZ-Guests` (parent of one queue per device)
+- **VPN (own mode):** interface `FZWGIf`, routing table `FZ-VPN`, route `FZ-VPN-Default`
 
 ---
 
@@ -544,7 +667,8 @@ Policies: `read, write, policy, test`
 /ip firewall mangle remove [find comment="FO-VPN-Shield"]
 :local hs false
 :if ($FOHotspot = "yes") do={ :set hs true }
-:if ($FOHotspot = "auto" && [:len [/ip hotspot find]] > 0) do={ :set hs true }
+# (the free WiFi hotspot "FZ" is on its own network and does not count)
+:if ($FOHotspot = "auto" && [:len [/ip hotspot find where name!="FZ"]] > 0) do={ :set hs true }
 :if ($hs) do={
   /ip firewall mangle add chain=prerouting src-address-list=FO-Local dst-address-list=!FO-Local hotspot=auth \
     action=mark-routing new-routing-mark=VPN passthrough=yes disabled=yes comment="FO-VPN-Shield"
@@ -861,6 +985,618 @@ Policies: `read, write, policy, test, sensitive`
 :set WGActive $name
 :log warning ("WG-Import: saved " . $wg . " as profile '" . $name . "' (endpoint " . ($prof->"host") . ":" . ($prof->"port") . ", address " . ($prof->"addr") . ")")
 :put ("Saved " . $wg . " as WireGuard profile '" . $name . "'. Address " . ($prof->"addr") . ", endpoint " . ($prof->"host") . ":" . ($prof->"port"))
+```
+
+### A.11 FreeWiFi-Settings
+
+Policies: `read, write, policy, test`
+
+```routeros
+# ================================================================
+#  FREE WIFI (FREEMIUM) SETTINGS  (FZ v1)
+#  1. Change the values below.  2. Run the FZ-Apply script.
+#  Keep the quotes where they are. Lines starting with # are notes.
+#  Guests only ever see FZBrand / FZSSID. Your links are never named.
+# ================================================================
+
+# ---- On / off and opening hours ---------------------------------
+# "yes" = free WiFi on, "no" = guest WiFi switched off
+# (quick switch without editing: /system script run FZ-Toggle)
+:global FZEnabled "yes"
+# "always", or opening hours like "06:00-23:00" (overnight: "18:00-02:00")
+:global FZHours "always"
+
+# ---- What guests see ---------------------------------------------
+:global FZBrand "Zuma WiFi"
+:global FZSSID "Zuma Free WiFi"
+# Guest WiFi password. "" = open network (normal for free WiFi)
+:global FZWiFiPass ""
+# Radios that carry the guest WiFi: "auto" (all) or e.g. "wlan1,wlan2"
+:global FZRadios "auto"
+
+# ---- How guests connect ------------------------------------------
+# "auto"  = online straight away; the page only shows when a limit is hit
+# "click" = a page with a "Connect free" button (about once a day)
+:global FZLogin "auto"
+
+# ---- Free allowance, per device, per day --------------------------
+# Online time per day ("0" = no time limit)
+:global FZDailyTime "1h"
+# Data per day in MB (0 = no data limit)
+:global FZDailyMB 300
+# Speed per device
+:global FZSpeedDown "2M"
+:global FZSpeedUp "1M"
+# All free devices together (keeps your own devices fast)
+:global FZTotalDown "10M"
+:global FZTotalUp "3M"
+# Time the daily allowance renews
+:global FZResetTime "00:00"
+# Log a device out after this long without traffic (stops the clock)
+:global FZIdle "5m"
+
+# ---- When Starlink drops -----------------------------------------
+# "never"  = guests use Starlink only. They pause during drops and, after
+#            FZGraceSec, see "short break" until Starlink is back
+# "short"  = guests ride MTN for up to FZGraceSec, then see "short break"
+# "always" = guests stay online on MTN; after FZGraceSec the backup
+#            limits below apply until Starlink is back
+:global FZBackup "short"
+:global FZGraceSec 60
+# Backup limits (only with "always")
+:global FZBackupMB 50
+:global FZBackupDown "512k"
+:global FZBackupUp "256k"
+:global FZBackupTotalDown "2M"
+:global FZBackupTotalUp "1M"
+
+# ---- VPN for guest traffic ---------------------------------------
+# "off"    = guests go straight out
+# "shield" = guests follow the LAN VPN shield (in the VPN when the LAN is)
+# "lan"    = guests always use the LAN's VPN tunnel
+# "own"    = guests always use their own tunnel, made from the WG-Profiles
+#            profile named in FZWGProfile (must not be the LAN's profile)
+# While a tunnel is paused, guests go straight out.
+:global FZVPN "off"
+:global FZWGProfile ""
+:global FZWGIf "wg-guest"
+
+# ---- Guest network (only change if it clashes with your LAN) ------
+:global FZGateway "10.77.0.1"
+:global FZNetwork "10.77.0.0/23"
+:global FZPool "10.77.0.10-10.77.1.250"
+:global FZLease "15m"
+```
+
+### A.12 FZ-Apply
+
+Policies: `read, write, policy, test, sensitive`
+
+```routeros
+# FZ-Apply: builds or updates the free WiFi from FreeWiFi-Settings.
+# Safe to run any time. Guests may be logged out for a moment.
+/system script run FreeWiFi-Settings
+:global FZEnabled; :global FZHours; :global FZBrand; :global FZSSID; :global FZWiFiPass; :global FZRadios
+:global FZLogin; :global FZDailyTime; :global FZDailyMB; :global FZSpeedDown; :global FZSpeedUp
+:global FZTotalDown; :global FZTotalUp; :global FZResetTime; :global FZIdle; :global FZBackup; :global FZGraceSec
+:global FZBackupMB; :global FZBackupDown; :global FZBackupUp; :global FZBackupTotalDown; :global FZBackupTotalUp
+:global FZVPN; :global FZWGProfile; :global FZWGIf; :global FZGateway; :global FZNetwork; :global FZPool; :global FZLease
+:global FOWGIf; :global FOMSS
+:global FZDriver; :global FZMode; :global FZBusy; :global FZDown; :global FZAddUser
+
+# 0. Check the settings before touching anything
+:if ([:len [/system script find name="FO-Apply"]] = 0) do={ :error "FZ-Apply: install the FO v2 failover first" }
+:if ([:typeof $FOWGIf] = "nothing") do={ /system script run Starlink-Settings }
+:foreach pair in={{"FZEnabled";$FZEnabled;"yes,no"};{"FZLogin";$FZLogin;"auto,click"};{"FZBackup";$FZBackup;"never,short,always"};{"FZVPN";$FZVPN;"off,shield,lan,own"}} do={
+  :if ([:typeof [:find [:toarray ($pair->2)] ($pair->1)]] != "num") do={ :error ("FZ-Apply: " . ($pair->0) . " must be one of " . ($pair->2)) }
+}
+:foreach v in={$FZBrand;$FZSSID;$FZWiFiPass;$FZHours;$FZRadios;$FZWGProfile} do={
+  :foreach c in={"\"";"\\";"\$";"<";">"} do={
+    :if ([:typeof [:find $v $c]] = "num") do={ :error ("FZ-Apply: remove the character " . $c . " from \"" . $v . "\"") }
+  }
+}
+:if ($FZWiFiPass != "" && [:len $FZWiFiPass] < 8) do={ :error "FZ-Apply: FZWiFiPass needs 8 or more characters (or \"\" for open WiFi)" }
+:if ($FZHours != "always") do={
+  :local d [:find $FZHours "-"]
+  :if ([:typeof $d] != "num") do={ :error "FZ-Apply: FZHours must be \"always\" or like \"06:00-23:00\"" }
+  :local a [:totime ([:pick $FZHours 0 $d] . ":00")]
+  :local b [:totime ([:pick $FZHours ($d + 1) [:len $FZHours]] . ":00")]
+  :if ([:typeof $a] != "time" || [:typeof $b] != "time") do={ :error "FZ-Apply: FZHours must be \"always\" or like \"06:00-23:00\"" }
+}
+:local slash [:find $FZNetwork "/"]
+:if ([:typeof $slash] != "num") do={ :error "FZ-Apply: FZNetwork must look like 10.77.0.0/23" }
+:local prefix [:pick $FZNetwork ($slash + 1) [:len $FZNetwork]]
+:if ($FZVPN = "own") do={
+  :if ([:len [/system script find name="WG-Profiles"]] = 0) do={ :error "FZ-Apply: WG-Profiles is missing" }
+  /system script run WG-Profiles
+  :global WGProfiles; :global WGActive
+  :if ($FZWGProfile = "" || [:typeof ($WGProfiles->$FZWGProfile)] != "array") do={ :error ("FZ-Apply: FZVPN is \"own\" but there is no WG-Profiles profile called '" . $FZWGProfile . "'") }
+  :if ($FZWGProfile = $WGActive) do={ :error "FZ-Apply: FZWGProfile is the LAN's profile. Use another profile (another key), or set FZVPN \"lan\"" }
+  :if ($FZWGIf = $FOWGIf) do={ :error "FZ-Apply: FZWGIf must differ from the LAN tunnel name" }
+}
+:log warning "FZ-Apply: started"
+
+# Pause the 1s loop while we rebuild
+:set FZBusy true
+/system scheduler disable [find name="FZ-Tick"]
+
+# 1. Guest bridge, address, pool and DHCP
+:if ([:len [/interface bridge find name="fz-bridge"]] = 0) do={
+  /interface bridge add name=fz-bridge protocol-mode=none comment="FZ"
+}
+/ip address remove [find comment="FZ"]
+/ip address add address=($FZGateway . "/" . $prefix) interface=fz-bridge comment="FZ"
+:if ([:len [/ip pool find name="fz-pool"]] = 0) do={
+  /ip pool add name=fz-pool ranges=$FZPool comment="FZ"
+} else={
+  /ip pool set [find name="fz-pool"] ranges=$FZPool
+}
+:local lease ":if ([:tostr \$leaseBound] = \"1\") do={ :global FZAddUser; :if ([:typeof \$FZAddUser] != \"nothing\") do={ \$FZAddUser [:tostr \$leaseActMAC] } }"
+/ip dhcp-server remove [find name="fz-dhcp"]
+/ip dhcp-server add name=fz-dhcp interface=fz-bridge address-pool=fz-pool lease-time=$FZLease lease-script=$lease comment="FZ"
+/ip dhcp-server network remove [find comment="FZ"]
+/ip dhcp-server network add address=$FZNetwork gateway=$FZGateway dns-server=$FZGateway comment="FZ"
+
+# Guests can never talk to each other through the bridge
+/interface bridge filter remove [find comment="FZ"]
+/interface bridge filter add chain=forward in-bridge=fz-bridge action=drop comment="FZ"
+
+# 2. Guest WiFi (virtual APs on each radio). Works with the "wifi" and the
+#    older "wireless" driver; the commands are parsed at run time so a
+#    missing driver is not an error.
+:local run do={ :local f [:parse $1]; :return [$f] }
+:local drv ""
+:do { :if ([$run (":return [:len [/interface wifi find]]")] > 0) do={ :set drv "wifi" } } on-error={}
+:if ($drv = "") do={ :do { :if ([$run (":return [:len [/interface wireless find]]")] > 0) do={ :set drv "wireless" } } on-error={} }
+:set FZDriver $drv
+:local radios [:toarray ""]
+:if ($FZRadios = "auto") do={
+  :local cand {"wifi1";"wifi2";"wifi3"}
+  :if ($drv = "wireless") do={ :set cand {"wlan1";"wlan2";"wlan3"} }
+  :foreach r in=$cand do={ :if ([:len [/interface find name=$r]] > 0) do={ :set radios ($radios, $r) } }
+} else={
+  :set radios [:toarray $FZRadios]
+}
+:if ($drv = "wifi") do={
+  $run ("/interface wifi remove [find comment=\"FZ\"]")
+  :local sec "security.authentication-types=\"\""
+  :if ($FZWiFiPass != "") do={ :set sec ("security.authentication-types=wpa2-psk security.passphrase=\"" . $FZWiFiPass . "\"") }
+  :foreach r in=$radios do={
+    $run ("/interface wifi add name=\"fz-" . $r . "\" master-interface=\"" . $r . "\" configuration.mode=ap configuration.ssid=\"" . $FZSSID . "\" datapath.bridge=fz-bridge datapath.client-isolation=yes " . $sec . " disabled=yes comment=\"FZ\"")
+  }
+}
+:if ($drv = "wireless") do={
+  /interface bridge port remove [find comment="FZ"]
+  $run ("/interface wireless remove [find comment=\"FZ\"]")
+  $run ("/interface wireless security-profiles remove [find name=\"fz-sec\"]")
+  :if ($FZWiFiPass = "") do={
+    $run ("/interface wireless security-profiles add name=fz-sec mode=none")
+  } else={
+    $run ("/interface wireless security-profiles add name=fz-sec mode=dynamic-keys authentication-types=wpa2-psk wpa2-pre-shared-key=\"" . $FZWiFiPass . "\"")
+  }
+  :foreach r in=$radios do={
+    $run ("/interface wireless add name=\"fz-" . $r . "\" master-interface=\"" . $r . "\" mode=ap-bridge ssid=\"" . $FZSSID . "\" security-profile=fz-sec default-forwarding=no disabled=yes comment=\"FZ\"")
+    /interface bridge port add bridge=fz-bridge interface=("fz-" . $r) comment="FZ"
+  }
+}
+:if ($drv = "") do={ :log warning "FZ-Apply: no WiFi driver found. Plug an access point into a port and add it to fz-bridge" }
+
+# 3. Address lists
+/ip firewall address-list remove [find list="FZ-Net"]
+/ip firewall address-list add list="FZ-Net" address=$FZNetwork comment="FZ"
+/ip firewall address-list remove [find list="FZ-Block"]
+:foreach n in={"10.0.0.0/8";"172.16.0.0/12";"192.168.0.0/16";"100.64.0.0/10";"169.254.0.0/16";"224.0.0.0/4";"240.0.0.0/4"} do={
+  /ip firewall address-list add list="FZ-Block" address=$n comment="FZ"
+}
+
+# 4. Firewall. Guests reach the router only for DHCP, DNS and the login page,
+#    and the internet only (no LAN, no VPN networks, no modem admin pages).
+/ip firewall filter remove [find comment~"^FZ-"]
+:local anchor [:pick [/ip firewall filter find dynamic=no] 0]
+:local rules { \
+  {"input";"in-interface=fz-bridge connection-state=established,related action=accept";"FZ-In"}; \
+  {"input";"in-interface=fz-bridge protocol=udp dst-port=67 action=accept";"FZ-In"}; \
+  {"input";"in-interface=fz-bridge protocol=udp dst-port=53 action=accept";"FZ-In"}; \
+  {"input";"in-interface=fz-bridge protocol=tcp dst-port=53 action=accept";"FZ-In"}; \
+  {"input";"in-interface=fz-bridge protocol=tcp dst-port=64872-64875 action=accept";"FZ-In"}; \
+  {"input";"in-interface=fz-bridge action=drop";"FZ-In"}; \
+  {"forward";"in-interface=fz-bridge dst-address-list=FZ-Block action=drop";"FZ-Fwd"}; \
+  {"forward";"out-interface=fz-bridge connection-state=new action=drop";"FZ-Fwd"}; \
+  {"forward";"in-interface=fz-bridge action=drop disabled=yes";"FZ-Hold"} \
+}
+:foreach r in=$rules do={
+  :local cmd ("/ip firewall filter add chain=" . ($r->0) . " " . ($r->1) . " comment=\"" . ($r->2) . "\"")
+  :if ([:typeof $anchor] = "id") do={ :set cmd ($cmd . " place-before=" . $anchor) }
+  $run $cmd
+}
+:do {
+  /ipv6 firewall filter remove [find comment="FZ-In"]
+  :local a6 [:pick [/ipv6 firewall filter find dynamic=no] 0]
+  :foreach ch in={"input";"forward"} do={
+    :local cmd ("/ipv6 firewall filter add chain=" . $ch . " in-interface=fz-bridge action=drop comment=\"FZ-In\"")
+    :if ([:typeof $a6] = "id") do={ :set cmd ($cmd . " place-before=" . $a6) }
+    $run $cmd
+  }
+} on-error={ :log warning "FZ-Apply: could not add IPv6 guest rules" }
+
+# Layer-2 admin tools (MAC Winbox, MAC Telnet, neighbour discovery) only on
+# the LAN list. Only changed if they are open to "all" and a LAN list exists.
+:if ([:len [/interface list member find list="LAN"]] > 0) do={
+  :if ([/tool mac-server get allowed-interface-list] = "all") do={ /tool mac-server set allowed-interface-list=LAN }
+  :if ([/tool mac-server mac-winbox get allowed-interface-list] = "all") do={ /tool mac-server mac-winbox set allowed-interface-list=LAN }
+  :if ([/ip neighbor discovery-settings get discover-interface-list] = "all") do={ /ip neighbor discovery-settings set discover-interface-list=LAN }
+  /interface list member remove [find list="LAN" interface="fz-bridge"]
+} else={
+  :log warning "FZ-Apply: no LAN interface list, so MAC Winbox / neighbour discovery were not limited. Limit them by hand"
+}
+
+# 5. Speed: one parent queue for all guests; hotspot adds one child per device
+/queue simple remove [find name="FZ-Guests"]
+:local q "/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M comment=\"FZ\""
+:local q1 [:pick [/queue simple find dynamic=no] 0]
+:if ([:typeof $q1] = "id") do={ :set q ($q . " place-before=" . $q1) }
+$run $q
+
+# 6. Hotspot (login by MAC and/or button, limits per MAC)
+:local dir "fz"
+:if ([:len [/file find name="flash" type="directory"]] > 0) do={ :set dir "flash/fz" }
+:local by "mac-cookie,cookie,http-pap"
+:if ($FZLogin = "auto") do={ :set by ("mac," . $by) }
+:if ([:len [/ip hotspot user profile find name="FZ-Free"]] = 0) do={ /ip hotspot user profile add name=FZ-Free }
+/ip hotspot user profile set [find name="FZ-Free"] shared-users=1 idle-timeout=$FZIdle keepalive-timeout=2m \
+  status-autorefresh=1m add-mac-cookie=yes mac-cookie-timeout=1d transparent-proxy=no \
+  rate-limit=($FZSpeedUp . "/" . $FZSpeedDown) parent-queue=FZ-Guests
+:if ([:len [/ip hotspot profile find name="FZ"]] = 0) do={ /ip hotspot profile add name=FZ }
+/ip hotspot profile set [find name="FZ"] hotspot-address=$FZGateway dns-name="" html-directory=$dir \
+  login-by=$by mac-auth-mode=mac-as-username-and-password http-cookie-lifetime=1d use-radius=no
+:if ([:len [/ip hotspot find name="FZ"]] = 0) do={
+  /ip hotspot add name=FZ interface=fz-bridge profile=FZ address-pool=none addresses-per-mac=1 idle-timeout=5m disabled=no
+} else={
+  /ip hotspot set [find name="FZ"] interface=fz-bridge profile=FZ address-pool=none addresses-per-mac=1 idle-timeout=5m disabled=no
+}
+# Pages: start from RouterOS defaults once, FZ-Page then writes its own
+:if ([:len [/file find name=($dir . "/login.html")]] = 0) do={
+  :do { /ip hotspot reset-html FZ } on-error={}
+  :delay 1s
+  :if ([:len [/file find name=$dir]] = 0) do={ :do { /file add type=directory name=$dir } on-error={} }
+}
+# Existing guests get the new limits at their next login
+/ip hotspot user set [find comment="FZ-Auto"] limit-uptime=$FZDailyTime limit-bytes-total=([:tonum $FZDailyMB] * 1048576)
+
+# 7. Guest VPN
+/ip firewall mangle remove [find comment="FZ-VPN"]
+/ip firewall mangle remove [find comment="FZ-MSS"]
+/ip firewall nat remove [find comment="FZ-VPN-NAT"]
+/ip route remove [find comment="FZ-VPN-Default"]
+:local table "VPN"
+:if ($FZVPN = "own") do={
+  :global WGProfiles
+  :local p ($WGProfiles->$FZWGProfile)
+  :local mtu ($p->"mtu")
+  :if ([:typeof $mtu] = "nothing") do={ :set mtu 1280 }
+  :local psk ($p->"psk")
+  :if ([:typeof $psk] = "nothing") do={ :set psk "" }
+  :local wg $FZWGIf
+  :if ([:len [/interface wireguard find name=$wg]] = 0) do={ /interface wireguard add name=$wg comment="FZ-WG" }
+  /interface wireguard set [find name=$wg] private-key=($p->"priv") mtu=$mtu
+  /interface wireguard peers remove [find interface=$wg]
+  /interface wireguard peers add interface=$wg public-key=($p->"pub") endpoint-address=($p->"host") \
+    endpoint-port=($p->"port") allowed-address=0.0.0.0/0 persistent-keepalive=25s comment=("FZ-WG " . $FZWGProfile)
+  :if ($psk != "") do={ /interface wireguard peers set [find interface=$wg] preshared-key=$psk }
+  /ip address remove [find interface=$wg]
+  /ip address add address=($p->"addr") interface=$wg comment=("FZ-WG " . $FZWGProfile)
+  :if ([:len [/routing table find name="FZ-VPN"]] = 0) do={ /routing table add name=FZ-VPN fib }
+  /ip route add dst-address=0.0.0.0/0 gateway=$wg routing-table=FZ-VPN comment="FZ-VPN-Default"
+  /ip firewall nat add chain=srcnat out-interface=$wg action=masquerade comment="FZ-VPN-NAT"
+  :local mssRange (($FOMSS + 1) . "-65535")
+  /ip firewall mangle add chain=forward protocol=tcp tcp-flags=syn out-interface=$wg tcp-mss=$mssRange action=change-mss new-mss=$FOMSS passthrough=yes comment="FZ-MSS"
+  /ip firewall mangle add chain=forward protocol=tcp tcp-flags=syn in-interface=$wg tcp-mss=$mssRange action=change-mss new-mss=$FOMSS passthrough=yes comment="FZ-MSS"
+  :set table "FZ-VPN"
+} else={
+  /interface wireguard remove [find comment="FZ-WG"]
+}
+:if ($FZVPN != "off") do={
+  /ip firewall mangle add chain=prerouting in-interface=fz-bridge dst-address-list=!FZ-Block hotspot=auth \
+    action=mark-routing new-routing-mark=$table passthrough=yes disabled=yes comment="FZ-VPN"
+}
+
+# 8. Clock: opening hours and the daily renewal need the right time
+:if ($FZHours != "always") do={
+  :do {
+    :if ([/system ntp client get enabled] = false) do={
+      /system ntp client set enabled=yes servers=time.cloudflare.com,pool.ntp.org
+      :log warning "FZ-Apply: NTP client switched on (needed for opening hours)"
+    }
+  } on-error={ :log warning "FZ-Apply: could not check the NTP client. Make sure the clock is right" }
+}
+
+# 9. Schedulers
+:if ([:len [/system scheduler find name="FZ-Reset"]] = 0) do={
+  /system scheduler add name="FZ-Reset" start-date=[/system clock get date] start-time=($FZResetTime . ":00") interval=1d on-event="FZ-Reset" policy=read,write,policy,test
+} else={
+  /system scheduler set [find name="FZ-Reset"] start-time=($FZResetTime . ":00")
+}
+:if ([:len [/system scheduler find name="FZ-Tick"]] = 0) do={
+  /system scheduler add name="FZ-Tick" start-date=[/system clock get date] start-time=[/system clock get time] interval=1s on-event="FZ-Tick" policy=read,write,policy,test disabled=yes
+}
+
+# 10. Start fresh: the next tick sets queues, users, WiFi and pages
+/system script environment remove [find name="FZAddUser"]
+:set FZDown 0
+:set FZMode "apply"
+:set FZBusy false
+/system scheduler enable [find name="FZ-Tick"]
+:log warning ("FZ-Apply: done. enabled=" . $FZEnabled . " hours=" . $FZHours . " login=" . $FZLogin . " backup=" . $FZBackup . " vpn=" . $FZVPN . " radios=" . [:tostr $radios])
+```
+
+### A.13 FZ-Tick
+
+Policies: `read, write, policy, test`
+
+```routeros
+# FZ-Tick: runs every second. Works out what the free WiFi should be doing
+# (off, closed, open, backup, offline), keeps the hold and VPN rules in line
+# and creates a user for each new device. Changes are made by FZ-Mode.
+:global FZEnabled; :global FZHours; :global FZBackup; :global FZGraceSec; :global FZVPN; :global FZWGIf; :global FOWGIf
+:global FZMode; :global FZNext; :global FZBusy; :global FZDown; :global FZAddUser
+:if ([:typeof $FZEnabled] = "nothing") do={ /system script run FreeWiFi-Settings }
+:if ([:typeof $FOWGIf] = "nothing") do={ /system script run Starlink-Settings }
+:if ([:typeof $FZDown] = "nothing") do={ :set FZDown 0 }
+:if ([:typeof $FZBusy] = "nothing") do={ :set FZBusy false }
+
+# One function makes the user for a device (also used by the DHCP lease script)
+:if ([:typeof $FZAddUser] = "nothing") do={
+  :global FZAddUser do={
+    :global FZDailyTime; :global FZDailyMB; :global FZBackupMB; :global FZMode
+    :if ([:len [/ip hotspot user find name=$1]] = 0) do={
+      :local mb $FZDailyMB
+      :if ($FZMode = "backup") do={ :set mb $FZBackupMB }
+      :local off true
+      :if ($FZMode = "open" || $FZMode = "backup") do={ :set off false }
+      /ip hotspot user add server=FZ name=$1 password=$1 mac-address=$1 profile=FZ-Free limit-uptime=$FZDailyTime limit-bytes-total=([:tonum $mb] * 1048576) disabled=$off comment="FZ-Auto"
+    }
+  }
+}
+
+# Nothing to do while FZ-Apply or FZ-Mode is working
+:if ($FZBusy = false) do={
+
+# Is the primary link down, and for how long?
+:local rtOff false
+:do { :set rtOff [/ip route get [:pick [/ip route find comment="FO-Starlink-Main"] 0] disabled] } on-error={}
+:if ($rtOff) do={ :set FZDown ($FZDown + 1) } else={ :set FZDown 0 }
+:local late ($FZDown >= [:tonum $FZGraceSec])
+
+# Opening hours (closed until the clock is synced)
+:local open true
+:if ($FZHours != "always") do={
+  :local d [:find $FZHours "-"]
+  :local a [:totime ([:pick $FZHours 0 $d] . ":00")]
+  :local b [:totime ([:pick $FZHours ($d + 1) [:len $FZHours]] . ":00")]
+  :local t [:totime [/system clock get time]]
+  :if ($a < $b) do={ :set open ($t >= $a && $t < $b) } else={ :set open ($t >= $a || $t < $b) }
+  :do { :if ([/system ntp client get status] != "synchronized") do={ :set open false } } on-error={}
+}
+
+:local m "open"
+:if ($rtOff && $late) do={ :if ($FZBackup = "always") do={ :set m "backup" } else={ :set m "offline" } }
+:if (!$open) do={ :set m "closed" }
+:if ($FZEnabled != "yes") do={ :set m "off" }
+
+# Hold: no guest traffic leaves the router
+:local hold ($m = "off" || $m = "closed" || $m = "offline" || ($rtOff && $FZBackup = "never"))
+:foreach r in=[/ip firewall filter find comment="FZ-Hold"] do={
+  :if ([/ip firewall filter get $r disabled] = $hold) do={
+    :if ($hold) do={ /ip firewall filter enable $r } else={ /ip firewall filter disable $r }
+  }
+}
+
+# Guest VPN rule follows the chosen tunnel; a paused tunnel means direct
+:local v false
+:if ($FZVPN = "shield") do={ :set v ([:len [/ip firewall mangle find comment="FO-VPN-Shield" disabled=no]] > 0) }
+:do {
+  :if ($FZVPN = "lan") do={ :set v (![/interface wireguard get [find name=$FOWGIf] disabled]) }
+  :if ($FZVPN = "own") do={ :set v (![/interface wireguard get [find name=$FZWGIf] disabled]) }
+} on-error={ :set v false }
+:foreach r in=[/ip firewall mangle find comment="FZ-VPN"] do={
+  :if ([/ip firewall mangle get $r disabled] = $v) do={
+    :if ($v) do={ /ip firewall mangle enable $r } else={ /ip firewall mangle disable $r }
+  }
+}
+
+# State change: hand over to FZ-Mode
+:if ($m != $FZMode) do={
+  :set FZNext $m
+  /system script run FZ-Mode
+}
+
+# New devices: make their user, then let the hotspot see them afresh so the
+# MAC login happens at once
+:if ($FZMode = "open" || $FZMode = "backup") do={
+  :foreach h in=[/ip hotspot host find server="FZ" authorized=no] do={
+    :local mac [:tostr [/ip hotspot host get $h mac-address]]
+    :if ([:len [/ip hotspot user find name=$mac]] = 0) do={
+      $FZAddUser $mac
+      /ip hotspot host remove $h
+    }
+  }
+}
+}
+```
+
+### A.14 FZ-Mode
+
+Policies: `read, write, policy, test`
+
+```routeros
+# FZ-Mode: moves the free WiFi from FZMode to FZNext. Run by FZ-Tick.
+#   off     = guest WiFi switched off
+#   closed  = outside opening hours (WiFi up, page says when it opens)
+#   open    = normal free allowance
+#   backup  = backup link with the backup limits
+#   offline = primary link down too long (page says "short break")
+:global FZMode; :global FZNext; :global FZBusy; :global FZDriver
+:global FZDailyMB; :global FZBackupMB; :global FZSpeedDown; :global FZSpeedUp; :global FZTotalDown; :global FZTotalUp
+:global FZBackupDown; :global FZBackupUp; :global FZBackupTotalDown; :global FZBackupTotalUp
+:local old $FZMode
+:local new $FZNext
+:set FZBusy true
+:do {
+  :local run do={ :local f [:parse $1]; :return [$f] }
+  :local live ($new = "open" || $new = "backup")
+
+  # Guest WiFi on or off
+  :local wifiCmd "enable"
+  :if ($new = "off") do={ :set wifiCmd "disable" }
+  :if ($FZDriver = "wifi" || $FZDriver = "wireless") do={
+    :do { $run ("/interface " . $FZDriver . " " . $wifiCmd . " [find comment=\"FZ\"]") } on-error={ :log warning "FZ: could not switch the guest WiFi" }
+  }
+
+  # Limits for the new state
+  :local mb $FZDailyMB
+  :local rate ($FZSpeedUp . "/" . $FZSpeedDown)
+  :local total ($FZTotalUp . "/" . $FZTotalDown)
+  :if ($new = "backup") do={
+    :set mb $FZBackupMB
+    :set rate ($FZBackupUp . "/" . $FZBackupDown)
+    :set total ($FZBackupTotalUp . "/" . $FZBackupTotalDown)
+  }
+  /queue simple set [find name="FZ-Guests"] max-limit=$total
+  /ip hotspot user profile set [find name="FZ-Free"] rate-limit=$rate
+
+  # Users: switched off unless the WiFi is live, limits per state
+  :if ($live) do={
+    /ip hotspot user set [find comment="FZ-Auto"] limit-bytes-total=([:tonum $mb] * 1048576) disabled=no
+  } else={
+    /ip hotspot user disable [find comment="FZ-Auto"]
+  }
+
+  # Log everyone out so the new state applies (devices log back in by
+  # themselves), and let the hotspot look at waiting devices again
+  /ip hotspot active remove [find server="FZ"]
+  :if ($live) do={ /ip hotspot host remove [find server="FZ" authorized=no] }
+
+  :set FZMode $new
+  /system script run FZ-Page
+  :log warning ("FZ: free WiFi " . $old . " -> " . $new)
+} on-error={
+  :log error ("FZ-Mode: failed going " . $old . " -> " . $new . ", will retry")
+}
+:set FZBusy false
+```
+
+### A.15 FZ-Page
+
+Policies: `read, write, policy, test`
+
+```routeros
+# FZ-Page: writes the guest pages into the hotspot folder. Run by FZ-Mode
+# whenever the state changes. The page text lives in src/portal/ in the repo.
+:global FZBrand; :global FZLogin; :global FZHours; :global FZResetTime; :global FZMode
+:local brand $FZBrand
+:local state $FZMode
+:local login $FZLogin
+:local hours $FZHours
+:local reset $FZResetTime
+:local dir [/ip hotspot profile get [find name="FZ"] html-directory]
+:local put do={
+  :local f [/file find name=$1]
+  :if ([:len $f] > 0) do={ /file set $f contents=$2 } else={ /file add name=$1 contents=$2 }
+}
+:foreach p in={"login.html";"alogin.html";"status.html";"logout.html";"error.html";"redirect.html";"rlogin.html";"errors.txt"} do={
+  :local c ""
+  :if ($p = "login.html") do={ :set c ("<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta http-equiv=\"pragma\" content=\"no-cache\"><meta http-equiv=\"expires\" content=\"-1\">\n<title>" . $brand . "</title>\n<style>\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n</style>\n</head><body><main>\n<h1><b>&#9679;</b> " . $brand . "</h1>\n<p id=\"m\">Connecting&hellip;</p>\n<form name=\"f\" action=\"\$(link-login-only)\" method=\"post\">\n<input type=\"hidden\" name=\"username\" value=\"\$(mac)\">\n<input type=\"hidden\" name=\"password\" value=\"\$(mac)\">\n<input type=\"hidden\" name=\"dst\" value=\"\$(link-orig)\">\n<input type=\"hidden\" name=\"popup\" value=\"false\">\n<button id=\"b\" hidden>Connect free</button>\n</form>\n<small id=\"n\"></small>\n</main>\n<script>\nvar st=\"" . $state . "\",lm=\"" . $login . "\",hrs=\"" . $hours . "\",rst=\"" . $reset . "\",e=\"\$(error)\";\nvar m=document.getElementById(\"m\"),b=document.getElementById(\"b\"),n=document.getElementById(\"n\");\nfunction say(a,c){m.textContent=a;n.textContent=c||\"\"}\nfunction tries(k){try{if(k!=null)sessionStorage.fz=k;return +(sessionStorage.fz||0)}catch(x){return 9}}\nvar lim={FZ_TIME:\"You have used today's free time.\",FZ_DATA:\"You have used today's free data.\"};\nif(st==\"closed\")say(\"Free WiFi is closed right now.\",\"Open daily \"+hrs+\".\");\nelse if(st==\"offline\")say(\"Free WiFi is taking a short break.\",\"Please try again in a few minutes.\");\nelse if(st==\"off\")say(\"Free WiFi is not available right now.\");\nelse if(lim[e])say(lim[e],\"Your free allowance renews at \"+rst+\".\");\nelse if(e==\"FZ_BUSY\")say(\"This device is already connected.\");\nelse if(e&&tries()<3){tries(tries()+1);say(\"Connecting…\");setTimeout(function(){document.f.submit()},2500)}\nelse if(e){say(\"We could not connect you.\",\"Tap to try again.\");b.hidden=false;tries(0)}\nelse if(lm==\"auto\")document.f.submit();\nelse{say(\"Free internet. No sign-up needed.\");b.hidden=false}\n</script>\n</body></html>\n") }
+  :if ($p = "alogin.html") do={ :set c ("<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta http-equiv=\"pragma\" content=\"no-cache\"><meta http-equiv=\"expires\" content=\"-1\">\n<title>" . $brand . "</title>\n<style>\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n</style>\n<meta http-equiv=\"refresh\" content=\"2; url=\$(link-redirect)\">\n</head><body><main>\n<h1><b>&#9679;</b> " . $brand . "</h1>\n<p>You're online. Enjoy!</p>\n<small>\$(if session-time-left)Time left today: \$(session-time-left)\$(endif)</small>\n</main>\n<script>try{sessionStorage.fz=0}catch(x){}</script>\n</body></html>\n") }
+  :if ($p = "status.html") do={ :set c ("<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta http-equiv=\"pragma\" content=\"no-cache\"><meta http-equiv=\"expires\" content=\"-1\">\n<title>" . $brand . "</title>\n<style>\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n</style>\n<meta http-equiv=\"refresh\" content=\"60\">\n</head><body><main>\n<h1><b>&#9679;</b> " . $brand . "</h1>\n<p>You're online.</p>\n<p>\$(if session-time-left)Time left today: \$(session-time-left)<br>\$(endif)\$(if remain-bytes-total)Data left today: <span id=\"d\">\$(remain-bytes-total)</span>\$(endif)</p>\n<small>Your free allowance renews at " . $reset . ".</small>\n</main>\n<script>var d=document.getElementById(\"d\");if(d){var v=+d.textContent;if(v>=0)d.textContent=v>=1048576\?Math.floor(v/1048576)+\" MB\":Math.floor(v/1024)+\" KB\"}</script>\n</body></html>\n") }
+  :if ($p = "logout.html") do={ :set c ("<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta http-equiv=\"pragma\" content=\"no-cache\"><meta http-equiv=\"expires\" content=\"-1\">\n<title>" . $brand . "</title>\n<style>\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n</style>\n</head><body><main>\n<h1><b>&#9679;</b> " . $brand . "</h1>\n<p>You're signed out. See you soon!</p>\n</main></body></html>\n") }
+  :if ($p = "error.html") do={ :set c ("<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta http-equiv=\"pragma\" content=\"no-cache\"><meta http-equiv=\"expires\" content=\"-1\">\n<title>" . $brand . "</title>\n<style>\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n</style>\n</head><body><main>\n<h1><b>&#9679;</b> " . $brand . "</h1>\n<p>Something went wrong.</p>\n<small>Turn WiFi off and on again, then try once more.</small>\n</main></body></html>\n") }
+  :if ($p = "redirect.html") do={ :set c ("<html><head><meta http-equiv=\"refresh\" content=\"0; url=\$(link-redirect)\"></head><body></body></html>\n") }
+  :if ($p = "rlogin.html") do={ :set c ("<html><head><meta http-equiv=\"refresh\" content=\"0; url=\$(link-redirect)\"></head><body></body></html>\n") }
+  :if ($p = "errors.txt") do={ :set c ("# Free WiFi: short codes, turned into friendly text by login.html\ninternal-error = FZ_ERROR\nconfig-error = FZ_ERROR\nnot-logged-in = FZ_ERROR\nippool-empty = FZ_ERROR\nshutting-down = FZ_ERROR\nuser-session-limit = FZ_BUSY\nlicense-session-limit = FZ_ERROR\nwrong-mac-username = FZ_USER\nchap-missing = FZ_ERROR\ninvalid-username = FZ_USER\ninvalid-mac = FZ_USER\nuptime-limit = FZ_TIME\ntraffic-limit = FZ_DATA\nradius-timeout = FZ_ERROR\nauth-in-progress = FZ_WAIT\nradius-reply = FZ_ERROR\n") }
+  :do { $put ($dir . "/" . $p) $c } on-error={ :log error ("FZ-Page: could not write " . $dir . "/" . $p) }
+}
+```
+
+### A.16 FZ-Reset
+
+Policies: `read, write, policy, test`
+
+```routeros
+# FZ-Reset: runs daily at FZResetTime. Renews every device's allowance and
+# forgets devices that are no longer around (keeps the user list short,
+# also of phones that changed their random MAC).
+:global FZMode; :global FZBusy
+:local here [:toarray ""]
+:foreach h in=[/ip hotspot host find server="FZ"] do={ :set here ($here, [:tostr [/ip hotspot host get $h mac-address]]) }
+:local gone 0
+:foreach u in=[/ip hotspot user find comment="FZ-Auto"] do={
+  :if ([:typeof [:find $here [/ip hotspot user get $u name]]] != "num") do={
+    /ip hotspot user remove $u
+    :set gone ($gone + 1)
+  }
+}
+/ip hotspot user reset-counters [find comment="FZ-Auto"]
+/ip hotspot active remove [find server="FZ"]
+:if ($FZMode = "open" || $FZMode = "backup") do={ /ip hotspot host remove [find server="FZ" authorized=no] }
+:log warning ("FZ: daily allowance renewed, " . $gone . " old devices forgotten")
+```
+
+### A.17 FZ-Toggle
+
+Policies: `read, write, policy, test`
+
+```routeros
+# FZ-Toggle: switches the free WiFi on or off and saves the choice in
+# FreeWiFi-Settings (survives reboots). Takes effect within a second.
+:global FZEnabled
+/system script run FreeWiFi-Settings
+:local now "yes"
+:if ($FZEnabled = "yes") do={ :set now "no" }
+:local key ":global FZEnabled \""
+:local src [/system script get [find name="FreeWiFi-Settings"] source]
+:local a [:find $src $key]
+:if ([:typeof $a] != "num") do={ :error "FZ-Toggle: FZEnabled line not found in FreeWiFi-Settings" }
+:local s ($a + [:len $key])
+:local e [:find $src "\"" $s]
+/system script set [find name="FreeWiFi-Settings"] source=([:pick $src 0 $s] . $now . [:pick $src $e [:len $src]])
+:set FZEnabled $now
+:if ($now = "yes") do={ :log warning "FZ: free WiFi switched ON" } else={ :log warning "FZ: free WiFi switched OFF" }
+:put ("Free WiFi is now " . $now)
+```
+
+### A.18 FZ-Status
+
+Policies: `read, write, policy, test`
+
+```routeros
+# FZ-Status: one-screen summary of the free WiFi. Prints in Terminal and
+# writes to the Log (so it also works from WebFig "Run Script").
+:global FZMode; :global FZEnabled; :global FZHours; :global FZLogin; :global FZBackup; :global FZGraceSec
+:global FZVPN; :global FZWGProfile; :global FZDailyTime; :global FZDailyMB; :global FZSpeedDown; :global FZSpeedUp
+:global FZTotalDown; :global FZTotalUp; :global FZBackupMB; :global FZBackupDown; :global FZBackupUp; :global FZDown
+:global FZSSID; :global FZResetTime
+:if ([:typeof $FZEnabled] = "nothing") do={ /system script run FreeWiFi-Settings }
+:local out do={ :put $1; :log info ("FZ-Status: " . $1) }
+
+:local vpnOn "no"
+:if ([:len [/ip firewall mangle find comment="FZ-VPN" disabled=no]] > 0) do={ :set vpnOn "yes" }
+:local hold "no"
+:if ([:len [/ip firewall filter find comment="FZ-Hold" disabled=no]] > 0) do={ :set hold "yes" }
+:local ntp "not checked"
+:do { :set ntp [/system ntp client get status] } on-error={}
+:local vpn $FZVPN
+:if ($FZVPN = "own") do={ :set vpn ("own (" . $FZWGProfile . ")") }
+
+$out ("State           : " . $FZMode . "  (enabled " . $FZEnabled . ", hours " . $FZHours . ")")
+$out ("WiFi name       : " . $FZSSID . "  (login " . $FZLogin . ")")
+$out ("Devices online  : " . [:len [/ip hotspot active find server="FZ"]] . " of " . [:len [/ip hotspot host find server="FZ"]] . " connected")
+$out ("Devices today   : " . [:len [/ip hotspot user find comment="FZ-Auto"]] . " (renews " . $FZResetTime . ")")
+$out ("Free allowance  : " . $FZDailyTime . ", " . $FZDailyMB . " MB, " . $FZSpeedDown . "/" . $FZSpeedUp . " per device, " . $FZTotalDown . "/" . $FZTotalUp . " total")
+$out ("When primary down: " . $FZBackup . " after " . $FZGraceSec . "s (down now " . $FZDown . "s)")
+$out ("Backup allowance: " . $FZBackupMB . " MB, " . $FZBackupDown . "/" . $FZBackupUp . " per device")
+$out ("Guest VPN       : " . $vpn . ", in tunnel now " . $vpnOn)
+$out ("Traffic held    : " . $hold)
+$out ("Clock           : " . [/system clock get time] . " (NTP " . $ntp . ")")
 ```
 
 

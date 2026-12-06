@@ -14,7 +14,8 @@ Everything is configured from one settings script on the router and installed wi
 - **Multiple WireGuard profiles:** switch servers with one line. You can import the config already on the router as a profile.
 - **Port mapping:** any two ports as WAN1/WAN2; retired WAN ports go back to the LAN bridge.
 - **Captive portal friendly:** detects a Hotspot server and keeps the login page outside the tunnel.
-- **Clean footprint:** every object is named or commented `FO-…`.
+- **Free WiFi add-on (optional):** a guest WiFi with a daily allowance per device (time, data, speed), opening hours, an on/off switch, a choice of whether guests may use the backup link, and guest VPN options. Guests can't reach the router's admin pages, your LAN or each other. See [Free WiFi](#free-wifi-freemium-add-on).
+- **Clean footprint:** every object is named or commented `FO-…` (free WiFi: `FZ…`).
 
 ## Requirements
 
@@ -58,6 +59,25 @@ The full guide is in **[docs/MANUAL.md](docs/MANUAL.md)**. A styled copy is [doc
 | Switch VPN server | `:global WGPick "name"; /system script run WG-Apply` |
 | Pause / resume VPN | `/system script run FO-VPN-Toggle` |
 
+## Free WiFi (freemium add-on)
+
+An optional guest WiFi for reselling. Freemium comes first; paid plans can be added later. Guests never see the words Starlink or MTN.
+
+```routeros
+# After fo-install-v2.rsc:
+/import file-name=fz-install.rsc
+/system script run FZ-Status
+```
+
+- Each device is tracked by its MAC address, with a daily allowance of time, data and speed. A total cap for all guests keeps your own devices fast.
+- `auto` login (online at once; the page shows only when a limit is hit) or `click` login ("Connect free" button).
+- Opening hours (`"06:00-23:00"`), on/off with `FZ-Toggle`.
+- When Starlink drops, guests can be kept on Starlink only (`never`), ride MTN for short drops only (`short`), or stay on MTN with lower limits (`always`).
+- Guest VPN: none, follow the LAN shield, always the LAN tunnel, or a tunnel of their own.
+- Guests get DHCP, DNS and the login page only. Winbox, WebFig, SSH, the API, MAC Winbox, the LAN, VPN networks and modem admin pages are all closed to them.
+
+Every setting is in **System → Scripts → FreeWiFi-Settings**: edit it, then run `FZ-Apply`. Full guide: [manual section 12](docs/MANUAL.md#12-free-wifi-freemium-add-on). To remove the add-on: `/import file-name=fz-remove.rsc`.
+
 ## Repository layout
 
 ```text
@@ -65,12 +85,16 @@ dist/                   Ready-to-import files (generated, do not edit by hand)
   fo-install-v2.rsc       Installer / upgrader
   fo-cleanup-v1.rsc       Removes the v1 setup
   fo-wg-import.rsc        Saves the router's live WireGuard config as a profile
+  fz-install.rsc          Free WiFi add-on installer / upgrader
+  fz-remove.rsc           Removes the free WiFi add-on
 docs/
   MANUAL.md               Full manual (generated from tools/manual.template.md)
   manual.html             Same manual as a standalone page
 src/
-  scripts/*.rsc           Readable source of every script the installer creates
+  scripts/*.rsc           Readable source of every script the installers create
+  portal/                 Guest pages of the free WiFi (built into FZ-Page)
   fo-cleanup-v1.rsc       Cleanup source
+  fz-remove.rsc           Free WiFi removal source
 tools/
   build.py                Builds dist/ and docs/MANUAL.md
   build_html.py           Builds docs/manual.html

@@ -2,7 +2,7 @@
 
 **Architecture:** Sub-second Starlink → MTN failover + configurable switch-back + VPN Shield with switchable WireGuard profiles + Captive Portal
 **Written for:** RouterOS 7.24.x on a hAP ac² (works on any RouterOS 7.24+ router)
-**Files:** `fo-cleanup-v1.rsc` (removes the v1 setup) · `fo-install-v2.rsc` (installs v2) · `fo-wg-import.rsc` (saves your live VPN as a profile)
+**Files:** `fo-cleanup-v1.rsc` (removes the v1 setup) · `fo-install-v2.rsc` (installs v2) · `fo-wg-import.rsc` (saves your live VPN as a profile) · `fz-install.rsc` / `fz-remove.rsc` (optional free WiFi add-on, [section 12](#12-free-wifi-freemium-add-on))
 
 ---
 
@@ -286,7 +286,7 @@ Expect `FO: Starlink lost, now on MTN` within about a second, and `FO: Starlink 
 
 ## 8. Captive Portal (Voucher System)
 
-v2 handles the Hotspot/VPN conflict automatically. With `FOHotspot "auto"`, `FO-Apply` adds `hotspot=auth` to the shield rule whenever a Hotspot server exists, so unauthenticated users see the login page before their traffic enters the tunnel. **After you create (or remove) the Hotspot, run `FO-Apply` once.**
+v2 handles the Hotspot/VPN conflict automatically. With `FOHotspot "auto"`, `FO-Apply` adds `hotspot=auth` to the shield rule whenever a Hotspot server exists, so unauthenticated users see the login page before their traffic enters the tunnel. **After you create (or remove) the Hotspot, run `FO-Apply` once.** The free WiFi add-on's own hotspot (`FZ`, [section 12](#12-free-wifi-freemium-add-on)) sits on a separate guest network and is ignored here.
 
 ### Step 1: Configure the Hotspot
 
@@ -347,6 +347,129 @@ Everything v2 creates (comments or names):
 - **Global variables:** `FO*`, `WGProfiles`, `WGActive`, `WGPick`, `WGImportName`
 
 **Where to add your own exceptions:** add an address to the `FO-Local` address list (**IP → Firewall → Address Lists**) to keep it out of the VPN. Entries you add yourself are never touched by `FO-Apply`.
+
+---
+
+## 12. Free WiFi (freemium add-on)
+
+An optional add-on that turns the router into a free public WiFi with a daily allowance per device. It is the first step towards WiFi reselling: paid plans can be added later on the same guest network. Every object it creates is named or commented `FZ…`.
+
+### What guests get
+
+- A separate WiFi network (default name **Zuma Free WiFi**) on its own subnet (`10.77.0.0/23`).
+- **auto** login (default): guests are online as soon as they join, and the page only appears when they hit a limit. **click** login shows a "Connect free" page about once a day.
+- A daily allowance per device: online time, data, and speed. The page says when it renews.
+- Guests never see the words Starlink or MTN. When service is paused, the page says "short break" or "closed right now".
+
+### How devices are told apart
+
+Every device is a Hotspot user named after its **MAC address** (the IP address is not used, because it changes). Phones use a random MAC, but by default they keep the same one for each WiFi network, so a phone keeps its allowance all day. Someone who deliberately forgets the network, or turns on a rotating MAC, gets a fresh allowance. The **total** speed cap for all guests keeps that cheap for you. Devices that have left are forgotten at the daily renewal, so the user list stays short.
+
+### Security
+
+- Guests can reach the router only for DHCP, DNS and the login page. Winbox, WebFig, SSH, the API, MAC Winbox, MAC Telnet and neighbour discovery are all closed to them, over both IPv4 and IPv6.
+- Guests can't reach your LAN, your VPN networks, or the admin pages of the Starlink dish or the MTN router (all private and CGNAT ranges are blocked).
+- Guests can't see each other: client isolation is on for each radio, and a bridge filter blocks guest-to-guest traffic across radios.
+- Your own devices stay fast: all guests together are capped at `FZTotalDown` / `FZTotalUp`.
+
+### Install
+
+Install or upgrade the failover first (`fo-install-v2.rsc`), then:
+
+```routeros
+/import file-name=fz-install.rsc
+/system script run FZ-Status
+```
+
+Re-importing is safe: your **FreeWiFi-Settings** are kept. To take the add-on off completely, run `/import file-name=fz-remove.rsc`. The failover and your VPN profiles are not touched.
+
+### The control panel (FreeWiFi-Settings)
+
+All settings live in **System → Scripts → FreeWiFi-Settings**. Change the values, then run **FZ-Apply**. In WebFig or Winbox that means opening the script, editing, pressing OK, then opening **FZ-Apply** and pressing **Run Script**.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `FZEnabled` | `"yes"` | `"no"` switches the guest WiFi off. `FZ-Toggle` flips it without editing |
+| `FZHours` | `"always"` | Opening hours such as `"06:00-23:00"`. Overnight works (`"18:00-02:00"`). Needs the clock synced (NTP is switched on for you) |
+| `FZBrand` / `FZSSID` | `Zuma WiFi` / `Zuma Free WiFi` | Name on the page / WiFi network name |
+| `FZWiFiPass` | `""` | `""` = open network, or a password of 8+ characters |
+| `FZRadios` | `"auto"` | Radios that carry the guest WiFi, e.g. `"wlan1,wlan2"` |
+| `FZLogin` | `"auto"` | `"auto"` = no page until a limit is hit, `"click"` = "Connect free" button |
+| `FZDailyTime` | `"1h"` | Online time per device per day (`"0"` = no limit). The clock stops after `FZIdle` without traffic |
+| `FZDailyMB` | `300` | Data per device per day in MB (`0` = no limit) |
+| `FZSpeedDown` / `FZSpeedUp` | `2M` / `1M` | Speed per device |
+| `FZTotalDown` / `FZTotalUp` | `10M` / `3M` | All guests together |
+| `FZResetTime` | `"00:00"` | When the daily allowance renews |
+| `FZBackup` | `"short"` | What guests do when Starlink drops (see below) |
+| `FZGraceSec` | `60` | How long a drop counts as "short" |
+| `FZBackupMB`, `FZBackupDown/Up`, `FZBackupTotalDown/Up` | `50`, `512k/256k`, `2M/1M` | Lower limits on MTN (only with `"always"`) |
+| `FZVPN` | `"off"` | VPN for guest traffic (see below) |
+| `FZWGProfile` / `FZWGIf` | `""` / `wg-guest` | Profile and tunnel name for `FZVPN "own"` |
+| `FZGateway`, `FZNetwork`, `FZPool`, `FZLease` | `10.77.0.1`, `10.77.0.0/23`, … | Guest network. Only change it if it clashes |
+
+### When Starlink drops (FZBackup)
+
+| `FZBackup` | Short drop (under `FZGraceSec`) | Long drop |
+| --- | --- | --- |
+| `"never"` | Guest traffic pauses (Starlink only) | The page says "short break" until Starlink is back |
+| `"short"` (default) | Guests ride MTN | The page says "short break" until Starlink is back |
+| `"always"` | Guests ride MTN | Guests stay online with the backup limits |
+
+When Starlink is back (after the failover's `FOHoldSec`), guests return to normal by themselves.
+
+### VPN for guests (FZVPN)
+
+| `FZVPN` | Guest traffic |
+| --- | --- |
+| `"off"` | Straight out |
+| `"shield"` | Follows the LAN VPN shield: in the tunnel whenever the LAN is |
+| `"lan"` | Always in the LAN's tunnel (`FOWGIf`) |
+| `"own"` | Always in a separate tunnel (`FZWGIf`) built from the WG-Profiles profile in `FZWGProfile`. Use a different profile (a different key) from the LAN's, because two tunnels can't share one key |
+
+While a tunnel is paused (`FO-VPN-Toggle`, or the interface disabled), guests go straight out.
+
+### Daily use
+
+| Task | Command |
+| --- | --- |
+| Status | `/system script run FZ-Status` |
+| Switch free WiFi on/off | `/system script run FZ-Toggle` |
+| Apply changed settings | `/system script run FZ-Apply` |
+| Renew everyone's allowance now | `/system script run FZ-Reset` |
+| See who is online | **IP → Hotspot → Active** (server `FZ`) |
+| Block one device for good | **IP → Hotspot → Users**: open its MAC, set its comment to anything other than `FZ-Auto`, and disable it |
+
+`FZ-Status` reports one of these states:
+
+- **open**: normal.
+- **backup**: on MTN with the backup limits.
+- **offline**: Starlink has been down too long.
+- **closed**: outside opening hours, or the clock is not synced yet.
+- **off**: switched off.
+
+### Guest pages
+
+The page sources are in `src/portal/` in the repository. `FZ-Page` writes them into the hotspot folder (`fz/`) each time the state changes, so edits made on the router are overwritten. Change the files in the repository and rebuild instead.
+
+### Free WiFi troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| State stays `closed` with `FZHours` set | **System → NTP Client** must show `synchronized` |
+| No guest WiFi network appears | `FZ-Apply` logs which radios it used. Set `FZRadios` by hand, and check that the main WiFi is enabled |
+| Guests join but get no internet | `FZ-Status`: is `Traffic held` "yes"? (state not `open`, or `FZBackup "never"` during a drop) |
+| A guest says the allowance is used up | **IP → Hotspot → Users**: their MAC entry shows uptime and bytes. Run `FZ-Reset` to renew everyone |
+| `FZ-Apply` stops with a message | It checks every setting first and names the one to fix. Nothing is changed when it stops there |
+
+### Free WiFi objects
+
+- **Scripts:** `FreeWiFi-Settings`, `FZ-Apply`, `FZ-Tick`, `FZ-Mode`, `FZ-Page`, `FZ-Reset`, `FZ-Toggle`, `FZ-Status`
+- **Schedulers:** `FZ-Tick` (1s), `FZ-Reset` (daily at `FZResetTime`)
+- **Network:** bridge `fz-bridge`, WiFi interfaces `fz-<radio>`, address/pool/DHCP `fz-pool` / `fz-dhcp`, bridge filter `FZ`
+- **Hotspot:** server and profile `FZ`, user profile `FZ-Free`, users with comment `FZ-Auto`, pages in `fz/`
+- **Firewall:** filter `FZ-In`, `FZ-Fwd`, `FZ-Hold`; mangle `FZ-VPN`, `FZ-MSS`; NAT `FZ-VPN-NAT`; address lists `FZ-Net`, `FZ-Block`; IPv6 filter `FZ-In`
+- **Queue:** `FZ-Guests` (parent of one queue per device)
+- **VPN (own mode):** interface `FZWGIf`, routing table `FZ-VPN`, route `FZ-VPN-Default`
 
 ---
 

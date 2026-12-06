@@ -190,6 +190,7 @@ body {
 <li><a href="#9-system-monitoring-gui-graphs">9. System Monitoring &amp; GUI Graphs</a></li>
 <li><a href="#10-troubleshooting">10. Troubleshooting</a></li>
 <li><a href="#11-object-reference">11. Object reference</a></li>
+<li><a href="#12-free-wifi-freemium-add-on">12. Free WiFi (freemium add-on)</a></li>
 <li><a href="#appendix-a-script-sources">Appendix A: Script sources</a></li>
 <li><a href="#appendix-b-wg-profiles-template">Appendix B: WG-Profiles template</a></li>
 <li><a href="#import-files">Import files</a></li>
@@ -594,7 +595,7 @@ body {
 <p>Expect <code>FO: Starlink lost, now on MTN</code> within about a second, and <code>FO: Starlink stable, back on Starlink</code> about <code>FOHoldSec</code> + 1 seconds after you re-enable it.</p>
 
 <h2 id="8-captive-portal-voucher-system">8. Captive Portal (Voucher System)</h2>
-<p>v2 handles the Hotspot/VPN conflict automatically. With <code>FOHotspot "auto"</code>, <code>FO-Apply</code> adds <code>hotspot=auth</code> to the shield rule whenever a Hotspot server exists, so unauthenticated users see the login page before their traffic enters the tunnel. <strong>After you create (or remove) the Hotspot, run <code>FO-Apply</code> once.</strong></p>
+<p>v2 handles the Hotspot/VPN conflict automatically. With <code>FOHotspot "auto"</code>, <code>FO-Apply</code> adds <code>hotspot=auth</code> to the shield rule whenever a Hotspot server exists, so unauthenticated users see the login page before their traffic enters the tunnel. <strong>After you create (or remove) the Hotspot, run <code>FO-Apply</code> once.</strong> The free WiFi add-on's own hotspot (<code>FZ</code>, <a href="#12-free-wifi-freemium-add-on">section 12</a>) sits on a separate guest network and is ignored here.</p>
 <h3 id="step-1-configure-the-hotspot">Step 1: Configure the Hotspot</h3>
 <ol>
 <li><strong>IP → Hotspot → Servers → Hotspot Setup</strong>.</li>
@@ -679,6 +680,270 @@ body {
 <li><strong>Global variables:</strong> <code>FO*</code>, <code>WGProfiles</code>, <code>WGActive</code>, <code>WGPick</code>, <code>WGImportName</code></li>
 </ul>
 <p><strong>Where to add your own exceptions:</strong> add an address to the <code>FO-Local</code> address list (<strong>IP → Firewall → Address Lists</strong>) to keep it out of the VPN. Entries you add yourself are never touched by <code>FO-Apply</code>.</p>
+
+<h2 id="12-free-wifi-freemium-add-on">12. Free WiFi (freemium add-on)</h2>
+<p>An optional add-on that turns the router into a free public WiFi with a daily allowance per device. It is the first step towards WiFi reselling: paid plans can be added later on the same guest network. Every object it creates is named or commented <code>FZ…</code>.</p>
+<h3 id="what-guests-get">What guests get</h3>
+<ul>
+<li>A separate WiFi network (default name <strong>Zuma Free WiFi</strong>) on its own subnet (<code>10.77.0.0/23</code>).</li>
+<li><strong>auto</strong> login (default): guests are online as soon as they join, and the page only appears when they hit a limit. <strong>click</strong> login shows a "Connect free" page about once a day.</li>
+<li>A daily allowance per device: online time, data, and speed. The page says when it renews.</li>
+<li>Guests never see the words Starlink or MTN. When service is paused, the page says "short break" or "closed right now".</li>
+</ul>
+<h3 id="how-devices-are-told-apart">How devices are told apart</h3>
+<p>Every device is a Hotspot user named after its <strong>MAC address</strong> (the IP address is not used, because it changes). Phones use a random MAC, but by default they keep the same one for each WiFi network, so a phone keeps its allowance all day. Someone who deliberately forgets the network, or turns on a rotating MAC, gets a fresh allowance. The <strong>total</strong> speed cap for all guests keeps that cheap for you. Devices that have left are forgotten at the daily renewal, so the user list stays short.</p>
+<h3 id="security">Security</h3>
+<ul>
+<li>Guests can reach the router only for DHCP, DNS and the login page. Winbox, WebFig, SSH, the API, MAC Winbox, MAC Telnet and neighbour discovery are all closed to them, over both IPv4 and IPv6.</li>
+<li>Guests can't reach your LAN, your VPN networks, or the admin pages of the Starlink dish or the MTN router (all private and CGNAT ranges are blocked).</li>
+<li>Guests can't see each other: client isolation is on for each radio, and a bridge filter blocks guest-to-guest traffic across radios.</li>
+<li>Your own devices stay fast: all guests together are capped at <code>FZTotalDown</code> / <code>FZTotalUp</code>.</li>
+</ul>
+<h3 id="install">Install</h3>
+<p>Install or upgrade the failover first (<code>fo-install-v2.rsc</code>), then:</p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">/import</span> <span class="p">file-name</span>=fz-install.rsc
+<span class="k">/system</span> script run FZ-Status</code></pre></div>
+<p>Re-importing is safe: your <strong>FreeWiFi-Settings</strong> are kept. To take the add-on off completely, run <code>/import file-name=fz-remove.rsc</code>. The failover and your VPN profiles are not touched.</p>
+<h3 id="the-control-panel-freewifi-settings">The control panel (FreeWiFi-Settings)</h3>
+<p>All settings live in <strong>System → Scripts → FreeWiFi-Settings</strong>. Change the values, then run <strong>FZ-Apply</strong>. In WebFig or Winbox that means opening the script, editing, pressing OK, then opening <strong>FZ-Apply</strong> and pressing <strong>Run Script</strong>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FZEnabled</code></td>
+<td><code>"yes"</code></td>
+<td><code>"no"</code> switches the guest WiFi off. <code>FZ-Toggle</code> flips it without editing</td>
+</tr>
+<tr>
+<td><code>FZHours</code></td>
+<td><code>"always"</code></td>
+<td>Opening hours such as <code>"06:00-23:00"</code>. Overnight works (<code>"18:00-02:00"</code>). Needs the clock synced (NTP is switched on for you)</td>
+</tr>
+<tr>
+<td><code>FZBrand</code> / <code>FZSSID</code></td>
+<td><code>Zuma WiFi</code> / <code>Zuma Free WiFi</code></td>
+<td>Name on the page / WiFi network name</td>
+</tr>
+<tr>
+<td><code>FZWiFiPass</code></td>
+<td><code>""</code></td>
+<td><code>""</code> = open network, or a password of 8+ characters</td>
+</tr>
+<tr>
+<td><code>FZRadios</code></td>
+<td><code>"auto"</code></td>
+<td>Radios that carry the guest WiFi, e.g. <code>"wlan1,wlan2"</code></td>
+</tr>
+<tr>
+<td><code>FZLogin</code></td>
+<td><code>"auto"</code></td>
+<td><code>"auto"</code> = no page until a limit is hit, <code>"click"</code> = "Connect free" button</td>
+</tr>
+<tr>
+<td><code>FZDailyTime</code></td>
+<td><code>"1h"</code></td>
+<td>Online time per device per day (<code>"0"</code> = no limit). The clock stops after <code>FZIdle</code> without traffic</td>
+</tr>
+<tr>
+<td><code>FZDailyMB</code></td>
+<td><code>300</code></td>
+<td>Data per device per day in MB (<code>0</code> = no limit)</td>
+</tr>
+<tr>
+<td><code>FZSpeedDown</code> / <code>FZSpeedUp</code></td>
+<td><code>2M</code> / <code>1M</code></td>
+<td>Speed per device</td>
+</tr>
+<tr>
+<td><code>FZTotalDown</code> / <code>FZTotalUp</code></td>
+<td><code>10M</code> / <code>3M</code></td>
+<td>All guests together</td>
+</tr>
+<tr>
+<td><code>FZResetTime</code></td>
+<td><code>"00:00"</code></td>
+<td>When the daily allowance renews</td>
+</tr>
+<tr>
+<td><code>FZBackup</code></td>
+<td><code>"short"</code></td>
+<td>What guests do when Starlink drops (see below)</td>
+</tr>
+<tr>
+<td><code>FZGraceSec</code></td>
+<td><code>60</code></td>
+<td>How long a drop counts as "short"</td>
+</tr>
+<tr>
+<td><code>FZBackupMB</code>, <code>FZBackupDown/Up</code>, <code>FZBackupTotalDown/Up</code></td>
+<td><code>50</code>, <code>512k/256k</code>, <code>2M/1M</code></td>
+<td>Lower limits on MTN (only with <code>"always"</code>)</td>
+</tr>
+<tr>
+<td><code>FZVPN</code></td>
+<td><code>"off"</code></td>
+<td>VPN for guest traffic (see below)</td>
+</tr>
+<tr>
+<td><code>FZWGProfile</code> / <code>FZWGIf</code></td>
+<td><code>""</code> / <code>wg-guest</code></td>
+<td>Profile and tunnel name for <code>FZVPN "own"</code></td>
+</tr>
+<tr>
+<td><code>FZGateway</code>, <code>FZNetwork</code>, <code>FZPool</code>, <code>FZLease</code></td>
+<td><code>10.77.0.1</code>, <code>10.77.0.0/23</code>, …</td>
+<td>Guest network. Only change it if it clashes</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="when-starlink-drops-fzbackup">When Starlink drops (FZBackup)</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>FZBackup</code></th>
+<th>Short drop (under <code>FZGraceSec</code>)</th>
+<th>Long drop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"never"</code></td>
+<td>Guest traffic pauses (Starlink only)</td>
+<td>The page says "short break" until Starlink is back</td>
+</tr>
+<tr>
+<td><code>"short"</code> (default)</td>
+<td>Guests ride MTN</td>
+<td>The page says "short break" until Starlink is back</td>
+</tr>
+<tr>
+<td><code>"always"</code></td>
+<td>Guests ride MTN</td>
+<td>Guests stay online with the backup limits</td>
+</tr>
+</tbody>
+</table></div>
+<p>When Starlink is back (after the failover's <code>FOHoldSec</code>), guests return to normal by themselves.</p>
+<h3 id="vpn-for-guests-fzvpn">VPN for guests (FZVPN)</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>FZVPN</code></th>
+<th>Guest traffic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"off"</code></td>
+<td>Straight out</td>
+</tr>
+<tr>
+<td><code>"shield"</code></td>
+<td>Follows the LAN VPN shield: in the tunnel whenever the LAN is</td>
+</tr>
+<tr>
+<td><code>"lan"</code></td>
+<td>Always in the LAN's tunnel (<code>FOWGIf</code>)</td>
+</tr>
+<tr>
+<td><code>"own"</code></td>
+<td>Always in a separate tunnel (<code>FZWGIf</code>) built from the WG-Profiles profile in <code>FZWGProfile</code>. Use a different profile (a different key) from the LAN's, because two tunnels can't share one key</td>
+</tr>
+</tbody>
+</table></div>
+<p>While a tunnel is paused (<code>FO-VPN-Toggle</code>, or the interface disabled), guests go straight out.</p>
+<h3 id="daily-use">Daily use</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Status</td>
+<td><code>/system script run FZ-Status</code></td>
+</tr>
+<tr>
+<td>Switch free WiFi on/off</td>
+<td><code>/system script run FZ-Toggle</code></td>
+</tr>
+<tr>
+<td>Apply changed settings</td>
+<td><code>/system script run FZ-Apply</code></td>
+</tr>
+<tr>
+<td>Renew everyone's allowance now</td>
+<td><code>/system script run FZ-Reset</code></td>
+</tr>
+<tr>
+<td>See who is online</td>
+<td><strong>IP → Hotspot → Active</strong> (server <code>FZ</code>)</td>
+</tr>
+<tr>
+<td>Block one device for good</td>
+<td><strong>IP → Hotspot → Users</strong>: open its MAC, set its comment to anything other than <code>FZ-Auto</code>, and disable it</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>FZ-Status</code> reports one of these states:</p>
+<ul>
+<li><strong>open</strong>: normal.</li>
+<li><strong>backup</strong>: on MTN with the backup limits.</li>
+<li><strong>offline</strong>: Starlink has been down too long.</li>
+<li><strong>closed</strong>: outside opening hours, or the clock is not synced yet.</li>
+<li><strong>off</strong>: switched off.</li>
+</ul>
+<h3 id="guest-pages">Guest pages</h3>
+<p>The page sources are in <code>src/portal/</code> in the repository. <code>FZ-Page</code> writes them into the hotspot folder (<code>fz/</code>) each time the state changes, so edits made on the router are overwritten. Change the files in the repository and rebuild instead.</p>
+<h3 id="free-wifi-troubleshooting">Free WiFi troubleshooting</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>State stays <code>closed</code> with <code>FZHours</code> set</td>
+<td><strong>System → NTP Client</strong> must show <code>synchronized</code></td>
+</tr>
+<tr>
+<td>No guest WiFi network appears</td>
+<td><code>FZ-Apply</code> logs which radios it used. Set <code>FZRadios</code> by hand, and check that the main WiFi is enabled</td>
+</tr>
+<tr>
+<td>Guests join but get no internet</td>
+<td><code>FZ-Status</code>: is <code>Traffic held</code> "yes"? (state not <code>open</code>, or <code>FZBackup "never"</code> during a drop)</td>
+</tr>
+<tr>
+<td>A guest says the allowance is used up</td>
+<td><strong>IP → Hotspot → Users</strong>: their MAC entry shows uptime and bytes. Run <code>FZ-Reset</code> to renew everyone</td>
+</tr>
+<tr>
+<td><code>FZ-Apply</code> stops with a message</td>
+<td>It checks every setting first and names the one to fix. Nothing is changed when it stops there</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="free-wifi-objects">Free WiFi objects</h3>
+<ul>
+<li><strong>Scripts:</strong> <code>FreeWiFi-Settings</code>, <code>FZ-Apply</code>, <code>FZ-Tick</code>, <code>FZ-Mode</code>, <code>FZ-Page</code>, <code>FZ-Reset</code>, <code>FZ-Toggle</code>, <code>FZ-Status</code></li>
+<li><strong>Schedulers:</strong> <code>FZ-Tick</code> (1s), <code>FZ-Reset</code> (daily at <code>FZResetTime</code>)</li>
+<li><strong>Network:</strong> bridge <code>fz-bridge</code>, WiFi interfaces <code>fz-&lt;radio&gt;</code>, address/pool/DHCP <code>fz-pool</code> / <code>fz-dhcp</code>, bridge filter <code>FZ</code></li>
+<li><strong>Hotspot:</strong> server and profile <code>FZ</code>, user profile <code>FZ-Free</code>, users with comment <code>FZ-Auto</code>, pages in <code>fz/</code></li>
+<li><strong>Firewall:</strong> filter <code>FZ-In</code>, <code>FZ-Fwd</code>, <code>FZ-Hold</code>; mangle <code>FZ-VPN</code>, <code>FZ-MSS</code>; NAT <code>FZ-VPN-NAT</code>; address lists <code>FZ-Net</code>, <code>FZ-Block</code>; IPv6 filter <code>FZ-In</code></li>
+<li><strong>Queue:</strong> <code>FZ-Guests</code> (parent of one queue per device)</li>
+<li><strong>VPN (own mode):</strong> interface <code>FZWGIf</code>, routing table <code>FZ-VPN</code>, route <code>FZ-VPN-Default</code></li>
+</ul>
 
 <h2 id="appendix-a-script-sources">Appendix A: Script sources</h2>
 <p>These are the exact scripts the installer creates. Use them to read what each one does, or to create the scripts by hand in <strong>System → Scripts → Add New</strong> (name, tick the policies shown, paste the source) if you can't use <code>/import</code>. For a manual setup, also create <strong>WG-Profiles</strong> (policies <code>read, write, policy, test</code>) from the template in Appendix B, then run <code>FO-Apply</code> and <code>FO-Boot</code>.</p>
@@ -859,7 +1124,8 @@ body {
 <span class="k">/ip</span> firewall mangle remove [find <span class="p">comment</span>=<span class="s">&quot;FO-VPN-Shield&quot;</span>]
 <span class="k">:local</span> hs false
 <span class="k">:if</span> (<span class="v">$FOHotspot</span> = <span class="s">&quot;yes&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> hs true }
-<span class="k">:if</span> (<span class="v">$FOHotspot</span> = <span class="s">&quot;auto&quot;</span> &amp;&amp; [<span class="k">:len</span> [<span class="k">/ip</span> hotspot find]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> hs true }
+<span class="c"># (the free WiFi hotspot &quot;FZ&quot; is on its own network and does not count)</span>
+<span class="k">:if</span> (<span class="v">$FOHotspot</span> = <span class="s">&quot;auto&quot;</span> &amp;&amp; [<span class="k">:len</span> [<span class="k">/ip</span> hotspot find where name!=<span class="s">&quot;FZ&quot;</span>]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> hs true }
 <span class="k">:if</span> (<span class="v">$hs</span>) <span class="p">do</span>={
   <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=prerouting <span class="p">src-address-list</span>=FO-Local <span class="p">dst-address-list</span>=!FO-Local <span class="p">hotspot</span>=auth \
     <span class="p">action</span>=mark-routing <span class="p">new-routing-mark</span>=VPN <span class="p">passthrough</span>=yes <span class="p">disabled</span>=yes <span class="p">comment</span>=<span class="s">&quot;FO-VPN-Shield&quot;</span>
@@ -1141,6 +1407,578 @@ body {
 <span class="k">:set</span> WGActive <span class="v">$name</span>
 <span class="k">:log</span> warning (<span class="s">&quot;WG-Import: saved &quot;</span> . <span class="v">$wg</span> . <span class="s">&quot; as profile &#x27;&quot;</span> . <span class="v">$name</span> . <span class="s">&quot;&#x27; (endpoint &quot;</span> . (<span class="v">$prof</span>-&gt;<span class="s">&quot;host&quot;</span>) . <span class="s">&quot;:&quot;</span> . (<span class="v">$prof</span>-&gt;<span class="s">&quot;port&quot;</span>) . <span class="s">&quot;, address &quot;</span> . (<span class="v">$prof</span>-&gt;<span class="s">&quot;addr&quot;</span>) . <span class="s">&quot;)&quot;</span>)
 <span class="k">:put</span> (<span class="s">&quot;Saved &quot;</span> . <span class="v">$wg</span> . <span class="s">&quot; as WireGuard profile &#x27;&quot;</span> . <span class="v">$name</span> . <span class="s">&quot;&#x27;. Address &quot;</span> . (<span class="v">$prof</span>-&gt;<span class="s">&quot;addr&quot;</span>) . <span class="s">&quot;, endpoint &quot;</span> . (<span class="v">$prof</span>-&gt;<span class="s">&quot;host&quot;</span>) . <span class="s">&quot;:&quot;</span> . (<span class="v">$prof</span>-&gt;<span class="s">&quot;port&quot;</span>))</code></pre></div>
+<h3 id="a11-freewifi-settings">A.11 FreeWiFi-Settings</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># ================================================================</span>
+<span class="c">#  FREE WIFI (FREEMIUM) SETTINGS  (FZ v1)</span>
+<span class="c">#  1. Change the values below.  2. Run the FZ-Apply script.</span>
+<span class="c">#  Keep the quotes where they are. Lines starting with # are notes.</span>
+<span class="c">#  Guests only ever see FZBrand / FZSSID. Your links are never named.</span>
+<span class="c"># ================================================================</span>
+
+<span class="c"># ---- On / off and opening hours ---------------------------------</span>
+<span class="c"># &quot;yes&quot; = free WiFi on, &quot;no&quot; = guest WiFi switched off</span>
+<span class="c"># (quick switch without editing: /system script run FZ-Toggle)</span>
+<span class="k">:global</span> FZEnabled <span class="s">&quot;yes&quot;</span>
+<span class="c"># &quot;always&quot;, or opening hours like &quot;06:00-23:00&quot; (overnight: &quot;18:00-02:00&quot;)</span>
+<span class="k">:global</span> FZHours <span class="s">&quot;always&quot;</span>
+
+<span class="c"># ---- What guests see ---------------------------------------------</span>
+<span class="k">:global</span> FZBrand <span class="s">&quot;Zuma WiFi&quot;</span>
+<span class="k">:global</span> FZSSID <span class="s">&quot;Zuma Free WiFi&quot;</span>
+<span class="c"># Guest WiFi password. &quot;&quot; = open network (normal for free WiFi)</span>
+<span class="k">:global</span> FZWiFiPass <span class="s">&quot;&quot;</span>
+<span class="c"># Radios that carry the guest WiFi: &quot;auto&quot; (all) or e.g. &quot;wlan1,wlan2&quot;</span>
+<span class="k">:global</span> FZRadios <span class="s">&quot;auto&quot;</span>
+
+<span class="c"># ---- How guests connect ------------------------------------------</span>
+<span class="c"># &quot;auto&quot;  = online straight away; the page only shows when a limit is hit</span>
+<span class="c"># &quot;click&quot; = a page with a &quot;Connect free&quot; button (about once a day)</span>
+<span class="k">:global</span> FZLogin <span class="s">&quot;auto&quot;</span>
+
+<span class="c"># ---- Free allowance, per device, per day --------------------------</span>
+<span class="c"># Online time per day (&quot;0&quot; = no time limit)</span>
+<span class="k">:global</span> FZDailyTime <span class="s">&quot;1h&quot;</span>
+<span class="c"># Data per day in MB (0 = no data limit)</span>
+<span class="k">:global</span> FZDailyMB 300
+<span class="c"># Speed per device</span>
+<span class="k">:global</span> FZSpeedDown <span class="s">&quot;2M&quot;</span>
+<span class="k">:global</span> FZSpeedUp <span class="s">&quot;1M&quot;</span>
+<span class="c"># All free devices together (keeps your own devices fast)</span>
+<span class="k">:global</span> FZTotalDown <span class="s">&quot;10M&quot;</span>
+<span class="k">:global</span> FZTotalUp <span class="s">&quot;3M&quot;</span>
+<span class="c"># Time the daily allowance renews</span>
+<span class="k">:global</span> FZResetTime <span class="s">&quot;00:00&quot;</span>
+<span class="c"># Log a device out after this long without traffic (stops the clock)</span>
+<span class="k">:global</span> FZIdle <span class="s">&quot;5m&quot;</span>
+
+<span class="c"># ---- When Starlink drops -----------------------------------------</span>
+<span class="c"># &quot;never&quot;  = guests use Starlink only. They pause during drops and, after</span>
+<span class="c">#            FZGraceSec, see &quot;short break&quot; until Starlink is back</span>
+<span class="c"># &quot;short&quot;  = guests ride MTN for up to FZGraceSec, then see &quot;short break&quot;</span>
+<span class="c"># &quot;always&quot; = guests stay online on MTN; after FZGraceSec the backup</span>
+<span class="c">#            limits below apply until Starlink is back</span>
+<span class="k">:global</span> FZBackup <span class="s">&quot;short&quot;</span>
+<span class="k">:global</span> FZGraceSec 60
+<span class="c"># Backup limits (only with &quot;always&quot;)</span>
+<span class="k">:global</span> FZBackupMB 50
+<span class="k">:global</span> FZBackupDown <span class="s">&quot;512k&quot;</span>
+<span class="k">:global</span> FZBackupUp <span class="s">&quot;256k&quot;</span>
+<span class="k">:global</span> FZBackupTotalDown <span class="s">&quot;2M&quot;</span>
+<span class="k">:global</span> FZBackupTotalUp <span class="s">&quot;1M&quot;</span>
+
+<span class="c"># ---- VPN for guest traffic ---------------------------------------</span>
+<span class="c"># &quot;off&quot;    = guests go straight out</span>
+<span class="c"># &quot;shield&quot; = guests follow the LAN VPN shield (in the VPN when the LAN is)</span>
+<span class="c"># &quot;lan&quot;    = guests always use the LAN&#x27;s VPN tunnel</span>
+<span class="c"># &quot;own&quot;    = guests always use their own tunnel, made from the WG-Profiles</span>
+<span class="c">#            profile named in FZWGProfile (must not be the LAN&#x27;s profile)</span>
+<span class="c"># While a tunnel is paused, guests go straight out.</span>
+<span class="k">:global</span> FZVPN <span class="s">&quot;off&quot;</span>
+<span class="k">:global</span> FZWGProfile <span class="s">&quot;&quot;</span>
+<span class="k">:global</span> FZWGIf <span class="s">&quot;wg-guest&quot;</span>
+
+<span class="c"># ---- Guest network (only change if it clashes with your LAN) ------</span>
+<span class="k">:global</span> FZGateway <span class="s">&quot;10.77.0.1&quot;</span>
+<span class="k">:global</span> FZNetwork <span class="s">&quot;10.77.0.0/23&quot;</span>
+<span class="k">:global</span> FZPool <span class="s">&quot;10.77.0.10-10.77.1.250&quot;</span>
+<span class="k">:global</span> FZLease <span class="s">&quot;15m&quot;</span></code></pre></div>
+<h3 id="a12-fz-apply">A.12 FZ-Apply</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span><span>sensitive</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Apply: builds or updates the free WiFi from FreeWiFi-Settings.</span>
+<span class="c"># Safe to run any time. Guests may be logged out for a moment.</span>
+<span class="k">/system</span> script run FreeWiFi-Settings
+<span class="k">:global</span> FZEnabled; <span class="k">:global</span> FZHours; <span class="k">:global</span> FZBrand; <span class="k">:global</span> FZSSID; <span class="k">:global</span> FZWiFiPass; <span class="k">:global</span> FZRadios
+<span class="k">:global</span> FZLogin; <span class="k">:global</span> FZDailyTime; <span class="k">:global</span> FZDailyMB; <span class="k">:global</span> FZSpeedDown; <span class="k">:global</span> FZSpeedUp
+<span class="k">:global</span> FZTotalDown; <span class="k">:global</span> FZTotalUp; <span class="k">:global</span> FZResetTime; <span class="k">:global</span> FZIdle; <span class="k">:global</span> FZBackup; <span class="k">:global</span> FZGraceSec
+<span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZBackupDown; <span class="k">:global</span> FZBackupUp; <span class="k">:global</span> FZBackupTotalDown; <span class="k">:global</span> FZBackupTotalUp
+<span class="k">:global</span> FZVPN; <span class="k">:global</span> FZWGProfile; <span class="k">:global</span> FZWGIf; <span class="k">:global</span> FZGateway; <span class="k">:global</span> FZNetwork; <span class="k">:global</span> FZPool; <span class="k">:global</span> FZLease
+<span class="k">:global</span> FOWGIf; <span class="k">:global</span> FOMSS
+<span class="k">:global</span> FZDriver; <span class="k">:global</span> FZMode; <span class="k">:global</span> FZBusy; <span class="k">:global</span> FZDown; <span class="k">:global</span> FZAddUser
+
+<span class="c"># 0. Check the settings before touching anything</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/system</span> script find <span class="p">name</span>=<span class="s">&quot;FO-Apply&quot;</span>]] = 0) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: install the FO v2 failover first&quot;</span> }
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FOWGIf</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">/system</span> script run Starlink-Settings }
+<span class="k">:foreach</span> pair <span class="p">in</span>={{<span class="s">&quot;FZEnabled&quot;</span>;<span class="v">$FZEnabled</span>;<span class="s">&quot;yes,no&quot;</span>};{<span class="s">&quot;FZLogin&quot;</span>;<span class="v">$FZLogin</span>;<span class="s">&quot;auto,click&quot;</span>};{<span class="s">&quot;FZBackup&quot;</span>;<span class="v">$FZBackup</span>;<span class="s">&quot;never,short,always&quot;</span>};{<span class="s">&quot;FZVPN&quot;</span>;<span class="v">$FZVPN</span>;<span class="s">&quot;off,shield,lan,own&quot;</span>}} <span class="p">do</span>={
+  <span class="k">:if</span> ([<span class="k">:typeof</span> [<span class="k">:find</span> [<span class="k">:toarray</span> (<span class="v">$pair</span>-&gt;2)] (<span class="v">$pair</span>-&gt;1)]] != <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> (<span class="s">&quot;FZ-Apply: &quot;</span> . (<span class="v">$pair</span>-&gt;0) . <span class="s">&quot; must be one of &quot;</span> . (<span class="v">$pair</span>-&gt;2)) }
+}
+<span class="k">:foreach</span> v <span class="p">in</span>={<span class="v">$FZBrand</span>;<span class="v">$FZSSID</span>;<span class="v">$FZWiFiPass</span>;<span class="v">$FZHours</span>;<span class="v">$FZRadios</span>;<span class="v">$FZWGProfile</span>} <span class="p">do</span>={
+  <span class="k">:foreach</span> c <span class="p">in</span>={<span class="s">&quot;\&quot;&quot;</span>;<span class="s">&quot;\\&quot;</span>;<span class="s">&quot;\$&quot;</span>;<span class="s">&quot;&lt;&quot;</span>;<span class="s">&quot;&gt;&quot;</span>} <span class="p">do</span>={
+    <span class="k">:if</span> ([<span class="k">:typeof</span> [<span class="k">:find</span> <span class="v">$v</span> <span class="v">$c</span>]] = <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> (<span class="s">&quot;FZ-Apply: remove the character &quot;</span> . <span class="v">$c</span> . <span class="s">&quot; from \&quot;&quot;</span> . <span class="v">$v</span> . <span class="s">&quot;\&quot;&quot;</span>) }
+  }
+}
+<span class="k">:if</span> (<span class="v">$FZWiFiPass</span> != <span class="s">&quot;&quot;</span> &amp;&amp; [<span class="k">:len</span> <span class="v">$FZWiFiPass</span>] &lt; 8) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZWiFiPass needs 8 or more characters (or \&quot;\&quot; for open WiFi)&quot;</span> }
+<span class="k">:if</span> (<span class="v">$FZHours</span> != <span class="s">&quot;always&quot;</span>) <span class="p">do</span>={
+  <span class="k">:local</span> d [<span class="k">:find</span> <span class="v">$FZHours</span> <span class="s">&quot;-&quot;</span>]
+  <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$d</span>] != <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZHours must be \&quot;always\&quot; or like \&quot;06:00-23:00\&quot;&quot;</span> }
+  <span class="k">:local</span> a [<span class="k">:totime</span> ([<span class="k">:pick</span> <span class="v">$FZHours</span> 0 <span class="v">$d</span>] . <span class="s">&quot;:00&quot;</span>)]
+  <span class="k">:local</span> b [<span class="k">:totime</span> ([<span class="k">:pick</span> <span class="v">$FZHours</span> (<span class="v">$d</span> + 1) [<span class="k">:len</span> <span class="v">$FZHours</span>]] . <span class="s">&quot;:00&quot;</span>)]
+  <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$a</span>] != <span class="s">&quot;time&quot;</span> || [<span class="k">:typeof</span> <span class="v">$b</span>] != <span class="s">&quot;time&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZHours must be \&quot;always\&quot; or like \&quot;06:00-23:00\&quot;&quot;</span> }
+}
+<span class="k">:local</span> slash [<span class="k">:find</span> <span class="v">$FZNetwork</span> <span class="s">&quot;/&quot;</span>]
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$slash</span>] != <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZNetwork must look like 10.77.0.0/23&quot;</span> }
+<span class="k">:local</span> prefix [<span class="k">:pick</span> <span class="v">$FZNetwork</span> (<span class="v">$slash</span> + 1) [<span class="k">:len</span> <span class="v">$FZNetwork</span>]]
+<span class="k">:if</span> (<span class="v">$FZVPN</span> = <span class="s">&quot;own&quot;</span>) <span class="p">do</span>={
+  <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/system</span> script find <span class="p">name</span>=<span class="s">&quot;WG-Profiles&quot;</span>]] = 0) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: WG-Profiles is missing&quot;</span> }
+  <span class="k">/system</span> script run WG-Profiles
+  <span class="k">:global</span> WGProfiles; <span class="k">:global</span> WGActive
+  <span class="k">:if</span> (<span class="v">$FZWGProfile</span> = <span class="s">&quot;&quot;</span> || [<span class="k">:typeof</span> (<span class="v">$WGProfiles</span>-&gt;<span class="v">$FZWGProfile</span>)] != <span class="s">&quot;array&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> (<span class="s">&quot;FZ-Apply: FZVPN is \&quot;own\&quot; but there is no WG-Profiles profile called &#x27;&quot;</span> . <span class="v">$FZWGProfile</span> . <span class="s">&quot;&#x27;&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$FZWGProfile</span> = <span class="v">$WGActive</span>) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZWGProfile is the LAN&#x27;s profile. Use another profile (another key), or set FZVPN \&quot;lan\&quot;&quot;</span> }
+  <span class="k">:if</span> (<span class="v">$FZWGIf</span> = <span class="v">$FOWGIf</span>) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZWGIf must differ from the LAN tunnel name&quot;</span> }
+}
+<span class="k">:log</span> warning <span class="s">&quot;FZ-Apply: started&quot;</span>
+
+<span class="c"># Pause the 1s loop while we rebuild</span>
+<span class="k">:set</span> FZBusy true
+<span class="k">/system</span> scheduler disable [find <span class="p">name</span>=<span class="s">&quot;FZ-Tick&quot;</span>]
+
+<span class="c"># 1. Guest bridge, address, pool and DHCP</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/interface</span> bridge find <span class="p">name</span>=<span class="s">&quot;fz-bridge&quot;</span>]] = 0) <span class="p">do</span>={
+  <span class="k">/interface</span> bridge add <span class="p">name</span>=fz-bridge <span class="p">protocol-mode</span>=none <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+}
+<span class="k">/ip</span> address remove [find <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>]
+<span class="k">/ip</span> address add <span class="p">address</span>=(<span class="v">$FZGateway</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$prefix</span>) <span class="p">interface</span>=fz-bridge <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> pool find <span class="p">name</span>=<span class="s">&quot;fz-pool&quot;</span>]] = 0) <span class="p">do</span>={
+  <span class="k">/ip</span> pool add <span class="p">name</span>=fz-pool <span class="p">ranges</span>=<span class="v">$FZPool</span> <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+} <span class="p">else</span>={
+  <span class="k">/ip</span> pool set [find <span class="p">name</span>=<span class="s">&quot;fz-pool&quot;</span>] <span class="p">ranges</span>=<span class="v">$FZPool</span>
+}
+<span class="k">:local</span> lease <span class="s">&quot;:if ([:tostr \$leaseBound] = \&quot;1\&quot;) do={ :global FZAddUser; :if ([:typeof \$FZAddUser] != \&quot;nothing\&quot;) do={ \$FZAddUser [:tostr \$leaseActMAC] } }&quot;</span>
+<span class="k">/ip</span> dhcp-server remove [find <span class="p">name</span>=<span class="s">&quot;fz-dhcp&quot;</span>]
+<span class="k">/ip</span> dhcp-server add <span class="p">name</span>=fz-dhcp <span class="p">interface</span>=fz-bridge <span class="p">address-pool</span>=fz-pool <span class="p">lease-time</span>=<span class="v">$FZLease</span> <span class="p">lease-script</span>=<span class="v">$lease</span> <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+<span class="k">/ip</span> dhcp-server network remove [find <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>]
+<span class="k">/ip</span> dhcp-server network add <span class="p">address</span>=<span class="v">$FZNetwork</span> <span class="p">gateway</span>=<span class="v">$FZGateway</span> <span class="p">dns-server</span>=<span class="v">$FZGateway</span> <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+
+<span class="c"># Guests can never talk to each other through the bridge</span>
+<span class="k">/interface</span> bridge filter remove [find <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>]
+<span class="k">/interface</span> bridge filter add <span class="p">chain</span>=forward <span class="p">in-bridge</span>=fz-bridge <span class="p">action</span>=drop <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+
+<span class="c"># 2. Guest WiFi (virtual APs on each radio). Works with the &quot;wifi&quot; and the</span>
+<span class="c">#    older &quot;wireless&quot; driver; the commands are parsed at run time so a</span>
+<span class="c">#    missing driver is not an error.</span>
+<span class="k">:local</span> run <span class="p">do</span>={ <span class="k">:local</span> f [<span class="k">:parse</span> $1]; <span class="k">:return</span> [<span class="v">$f</span>] }
+<span class="k">:local</span> drv <span class="s">&quot;&quot;</span>
+<span class="k">:do</span> { <span class="k">:if</span> ([<span class="v">$run</span> (<span class="s">&quot;:return [:len [/interface wifi find]]&quot;</span>)] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> drv <span class="s">&quot;wifi&quot;</span> } } <span class="p">on-error</span>={}
+<span class="k">:if</span> (<span class="v">$drv</span> = <span class="s">&quot;&quot;</span>) <span class="p">do</span>={ <span class="k">:do</span> { <span class="k">:if</span> ([<span class="v">$run</span> (<span class="s">&quot;:return [:len [/interface wireless find]]&quot;</span>)] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> drv <span class="s">&quot;wireless&quot;</span> } } <span class="p">on-error</span>={} }
+<span class="k">:set</span> FZDriver <span class="v">$drv</span>
+<span class="k">:local</span> radios [<span class="k">:toarray</span> <span class="s">&quot;&quot;</span>]
+<span class="k">:if</span> (<span class="v">$FZRadios</span> = <span class="s">&quot;auto&quot;</span>) <span class="p">do</span>={
+  <span class="k">:local</span> cand {<span class="s">&quot;wifi1&quot;</span>;<span class="s">&quot;wifi2&quot;</span>;<span class="s">&quot;wifi3&quot;</span>}
+  <span class="k">:if</span> (<span class="v">$drv</span> = <span class="s">&quot;wireless&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> cand {<span class="s">&quot;wlan1&quot;</span>;<span class="s">&quot;wlan2&quot;</span>;<span class="s">&quot;wlan3&quot;</span>} }
+  <span class="k">:foreach</span> r <span class="p">in</span>=<span class="v">$cand</span> <span class="p">do</span>={ <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/interface</span> find <span class="p">name</span>=<span class="v">$r</span>]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> radios (<span class="v">$radios</span>, <span class="v">$r</span>) } }
+} <span class="p">else</span>={
+  <span class="k">:set</span> radios [<span class="k">:toarray</span> <span class="v">$FZRadios</span>]
+}
+<span class="k">:if</span> (<span class="v">$drv</span> = <span class="s">&quot;wifi&quot;</span>) <span class="p">do</span>={
+  <span class="v">$run</span> (<span class="s">&quot;/interface wifi remove [find comment=\&quot;FZ\&quot;]&quot;</span>)
+  <span class="k">:local</span> sec <span class="s">&quot;security.authentication-types=\&quot;\&quot;&quot;</span>
+  <span class="k">:if</span> (<span class="v">$FZWiFiPass</span> != <span class="s">&quot;&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> sec (<span class="s">&quot;security.authentication-types=wpa2-psk security.passphrase=\&quot;&quot;</span> . <span class="v">$FZWiFiPass</span> . <span class="s">&quot;\&quot;&quot;</span>) }
+  <span class="k">:foreach</span> r <span class="p">in</span>=<span class="v">$radios</span> <span class="p">do</span>={
+    <span class="v">$run</span> (<span class="s">&quot;/interface wifi add name=\&quot;fz-&quot;</span> . <span class="v">$r</span> . <span class="s">&quot;\&quot; master-interface=\&quot;&quot;</span> . <span class="v">$r</span> . <span class="s">&quot;\&quot; configuration.mode=ap configuration.ssid=\&quot;&quot;</span> . <span class="v">$FZSSID</span> . <span class="s">&quot;\&quot; datapath.bridge=fz-bridge datapath.client-isolation=yes &quot;</span> . <span class="v">$sec</span> . <span class="s">&quot; disabled=yes comment=\&quot;FZ\&quot;&quot;</span>)
+  }
+}
+<span class="k">:if</span> (<span class="v">$drv</span> = <span class="s">&quot;wireless&quot;</span>) <span class="p">do</span>={
+  <span class="k">/interface</span> bridge port remove [find <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>]
+  <span class="v">$run</span> (<span class="s">&quot;/interface wireless remove [find comment=\&quot;FZ\&quot;]&quot;</span>)
+  <span class="v">$run</span> (<span class="s">&quot;/interface wireless security-profiles remove [find name=\&quot;fz-sec\&quot;]&quot;</span>)
+  <span class="k">:if</span> (<span class="v">$FZWiFiPass</span> = <span class="s">&quot;&quot;</span>) <span class="p">do</span>={
+    <span class="v">$run</span> (<span class="s">&quot;/interface wireless security-profiles add name=fz-sec mode=none&quot;</span>)
+  } <span class="p">else</span>={
+    <span class="v">$run</span> (<span class="s">&quot;/interface wireless security-profiles add name=fz-sec mode=dynamic-keys authentication-types=wpa2-psk wpa2-pre-shared-key=\&quot;&quot;</span> . <span class="v">$FZWiFiPass</span> . <span class="s">&quot;\&quot;&quot;</span>)
+  }
+  <span class="k">:foreach</span> r <span class="p">in</span>=<span class="v">$radios</span> <span class="p">do</span>={
+    <span class="v">$run</span> (<span class="s">&quot;/interface wireless add name=\&quot;fz-&quot;</span> . <span class="v">$r</span> . <span class="s">&quot;\&quot; master-interface=\&quot;&quot;</span> . <span class="v">$r</span> . <span class="s">&quot;\&quot; mode=ap-bridge ssid=\&quot;&quot;</span> . <span class="v">$FZSSID</span> . <span class="s">&quot;\&quot; security-profile=fz-sec default-forwarding=no disabled=yes comment=\&quot;FZ\&quot;&quot;</span>)
+    <span class="k">/interface</span> bridge port add <span class="p">bridge</span>=fz-bridge <span class="p">interface</span>=(<span class="s">&quot;fz-&quot;</span> . <span class="v">$r</span>) <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+  }
+}
+<span class="k">:if</span> (<span class="v">$drv</span> = <span class="s">&quot;&quot;</span>) <span class="p">do</span>={ <span class="k">:log</span> warning <span class="s">&quot;FZ-Apply: no WiFi driver found. Plug an access point into a port and add it to fz-bridge&quot;</span> }
+
+<span class="c"># 3. Address lists</span>
+<span class="k">/ip</span> firewall address-list remove [find <span class="p">list</span>=<span class="s">&quot;FZ-Net&quot;</span>]
+<span class="k">/ip</span> firewall address-list add <span class="p">list</span>=<span class="s">&quot;FZ-Net&quot;</span> <span class="p">address</span>=<span class="v">$FZNetwork</span> <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+<span class="k">/ip</span> firewall address-list remove [find <span class="p">list</span>=<span class="s">&quot;FZ-Block&quot;</span>]
+<span class="k">:foreach</span> n <span class="p">in</span>={<span class="s">&quot;10.0.0.0/8&quot;</span>;<span class="s">&quot;172.16.0.0/12&quot;</span>;<span class="s">&quot;192.168.0.0/16&quot;</span>;<span class="s">&quot;100.64.0.0/10&quot;</span>;<span class="s">&quot;169.254.0.0/16&quot;</span>;<span class="s">&quot;224.0.0.0/4&quot;</span>;<span class="s">&quot;240.0.0.0/4&quot;</span>} <span class="p">do</span>={
+  <span class="k">/ip</span> firewall address-list add <span class="p">list</span>=<span class="s">&quot;FZ-Block&quot;</span> <span class="p">address</span>=<span class="v">$n</span> <span class="p">comment</span>=<span class="s">&quot;FZ&quot;</span>
+}
+
+<span class="c"># 4. Firewall. Guests reach the router only for DHCP, DNS and the login page,</span>
+<span class="c">#    and the internet only (no LAN, no VPN networks, no modem admin pages).</span>
+<span class="k">/ip</span> firewall filter remove [find comment~<span class="s">&quot;^FZ-&quot;</span>]
+<span class="k">:local</span> anchor [<span class="k">:pick</span> [<span class="k">/ip</span> firewall filter find <span class="p">dynamic</span>=no] 0]
+<span class="k">:local</span> rules { \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge connection-state=established,related action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=udp dst-port=67 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=udp dst-port=53 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=tcp dst-port=53 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=tcp dst-port=64872-64875 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge action=drop&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;forward&quot;</span>;<span class="s">&quot;in-interface=fz-bridge dst-address-list=FZ-Block action=drop&quot;</span>;<span class="s">&quot;FZ-Fwd&quot;</span>}; \
+  {<span class="s">&quot;forward&quot;</span>;<span class="s">&quot;out-interface=fz-bridge connection-state=new action=drop&quot;</span>;<span class="s">&quot;FZ-Fwd&quot;</span>}; \
+  {<span class="s">&quot;forward&quot;</span>;<span class="s">&quot;in-interface=fz-bridge action=drop disabled=yes&quot;</span>;<span class="s">&quot;FZ-Hold&quot;</span>} \
+}
+<span class="k">:foreach</span> r <span class="p">in</span>=<span class="v">$rules</span> <span class="p">do</span>={
+  <span class="k">:local</span> cmd (<span class="s">&quot;/ip firewall filter add chain=&quot;</span> . (<span class="v">$r</span>-&gt;0) . <span class="s">&quot; &quot;</span> . (<span class="v">$r</span>-&gt;1) . <span class="s">&quot; comment=\&quot;&quot;</span> . (<span class="v">$r</span>-&gt;2) . <span class="s">&quot;\&quot;&quot;</span>)
+  <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$anchor</span>] = <span class="s">&quot;id&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> cmd (<span class="v">$cmd</span> . <span class="s">&quot; place-before=&quot;</span> . <span class="v">$anchor</span>) }
+  <span class="v">$run</span> <span class="v">$cmd</span>
+}
+<span class="k">:do</span> {
+  <span class="k">/ipv6</span> firewall filter remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-In&quot;</span>]
+  <span class="k">:local</span> a6 [<span class="k">:pick</span> [<span class="k">/ipv6</span> firewall filter find <span class="p">dynamic</span>=no] 0]
+  <span class="k">:foreach</span> ch <span class="p">in</span>={<span class="s">&quot;input&quot;</span>;<span class="s">&quot;forward&quot;</span>} <span class="p">do</span>={
+    <span class="k">:local</span> cmd (<span class="s">&quot;/ipv6 firewall filter add chain=&quot;</span> . <span class="v">$ch</span> . <span class="s">&quot; in-interface=fz-bridge action=drop comment=\&quot;FZ-In\&quot;&quot;</span>)
+    <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$a6</span>] = <span class="s">&quot;id&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> cmd (<span class="v">$cmd</span> . <span class="s">&quot; place-before=&quot;</span> . <span class="v">$a6</span>) }
+    <span class="v">$run</span> <span class="v">$cmd</span>
+  }
+} <span class="p">on-error</span>={ <span class="k">:log</span> warning <span class="s">&quot;FZ-Apply: could not add IPv6 guest rules&quot;</span> }
+
+<span class="c"># Layer-2 admin tools (MAC Winbox, MAC Telnet, neighbour discovery) only on</span>
+<span class="c"># the LAN list. Only changed if they are open to &quot;all&quot; and a LAN list exists.</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/interface</span> list member find <span class="p">list</span>=<span class="s">&quot;LAN&quot;</span>]] &gt; 0) <span class="p">do</span>={
+  <span class="k">:if</span> ([<span class="k">/tool</span> mac-server get allowed-interface-list] = <span class="s">&quot;all&quot;</span>) <span class="p">do</span>={ <span class="k">/tool</span> mac-server set <span class="p">allowed-interface-list</span>=LAN }
+  <span class="k">:if</span> ([<span class="k">/tool</span> mac-server mac-winbox get allowed-interface-list] = <span class="s">&quot;all&quot;</span>) <span class="p">do</span>={ <span class="k">/tool</span> mac-server mac-winbox set <span class="p">allowed-interface-list</span>=LAN }
+  <span class="k">:if</span> ([<span class="k">/ip</span> neighbor discovery-settings get discover-interface-list] = <span class="s">&quot;all&quot;</span>) <span class="p">do</span>={ <span class="k">/ip</span> neighbor discovery-settings set <span class="p">discover-interface-list</span>=LAN }
+  <span class="k">/interface</span> list member remove [find <span class="p">list</span>=<span class="s">&quot;LAN&quot;</span> <span class="p">interface</span>=<span class="s">&quot;fz-bridge&quot;</span>]
+} <span class="p">else</span>={
+  <span class="k">:log</span> warning <span class="s">&quot;FZ-Apply: no LAN interface list, so MAC Winbox / neighbour discovery were not limited. Limit them by hand&quot;</span>
+}
+
+<span class="c"># 5. Speed: one parent queue for all guests; hotspot adds one child per device</span>
+<span class="k">/queue</span> simple remove [find <span class="p">name</span>=<span class="s">&quot;FZ-Guests&quot;</span>]
+<span class="k">:local</span> q <span class="s">&quot;/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M comment=\&quot;FZ\&quot;&quot;</span>
+<span class="k">:local</span> q1 [<span class="k">:pick</span> [<span class="k">/queue</span> simple find <span class="p">dynamic</span>=no] 0]
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$q1</span>] = <span class="s">&quot;id&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> q (<span class="v">$q</span> . <span class="s">&quot; place-before=&quot;</span> . <span class="v">$q1</span>) }
+<span class="v">$run</span> <span class="v">$q</span>
+
+<span class="c"># 6. Hotspot (login by MAC and/or button, limits per MAC)</span>
+<span class="k">:local</span> dir <span class="s">&quot;fz&quot;</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/file</span> find <span class="p">name</span>=<span class="s">&quot;flash&quot;</span> <span class="p">type</span>=<span class="s">&quot;directory&quot;</span>]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> dir <span class="s">&quot;flash/fz&quot;</span> }
+<span class="k">:local</span> by <span class="s">&quot;mac-cookie,cookie,http-pap&quot;</span>
+<span class="k">:if</span> (<span class="v">$FZLogin</span> = <span class="s">&quot;auto&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> by (<span class="s">&quot;mac,&quot;</span> . <span class="v">$by</span>) }
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> hotspot user profile find <span class="p">name</span>=<span class="s">&quot;FZ-Free&quot;</span>]] = 0) <span class="p">do</span>={ <span class="k">/ip</span> hotspot user profile add <span class="p">name</span>=FZ-Free }
+<span class="k">/ip</span> hotspot user profile set [find <span class="p">name</span>=<span class="s">&quot;FZ-Free&quot;</span>] <span class="p">shared-users</span>=1 <span class="p">idle-timeout</span>=<span class="v">$FZIdle</span> <span class="p">keepalive-timeout</span>=2m \
+  <span class="p">status-autorefresh</span>=1m <span class="p">add-mac-cookie</span>=yes <span class="p">mac-cookie-timeout</span>=1d <span class="p">transparent-proxy</span>=no \
+  <span class="p">rate-limit</span>=(<span class="v">$FZSpeedUp</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZSpeedDown</span>) <span class="p">parent-queue</span>=FZ-Guests
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> hotspot profile find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>]] = 0) <span class="p">do</span>={ <span class="k">/ip</span> hotspot profile add <span class="p">name</span>=FZ }
+<span class="k">/ip</span> hotspot profile set [find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>] <span class="p">hotspot-address</span>=<span class="v">$FZGateway</span> <span class="p">dns-name</span>=<span class="s">&quot;&quot;</span> <span class="p">html-directory</span>=<span class="v">$dir</span> \
+  <span class="p">login-by</span>=<span class="v">$by</span> <span class="p">mac-auth-mode</span>=mac-as-username-and-password <span class="p">http-cookie-lifetime</span>=1d <span class="p">use-radius</span>=no
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> hotspot find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>]] = 0) <span class="p">do</span>={
+  <span class="k">/ip</span> hotspot add <span class="p">name</span>=FZ <span class="p">interface</span>=fz-bridge <span class="p">profile</span>=FZ <span class="p">address-pool</span>=none <span class="p">addresses-per-mac</span>=1 <span class="p">idle-timeout</span>=5m <span class="p">disabled</span>=no
+} <span class="p">else</span>={
+  <span class="k">/ip</span> hotspot set [find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>] <span class="p">interface</span>=fz-bridge <span class="p">profile</span>=FZ <span class="p">address-pool</span>=none <span class="p">addresses-per-mac</span>=1 <span class="p">idle-timeout</span>=5m <span class="p">disabled</span>=no
+}
+<span class="c"># Pages: start from RouterOS defaults once, FZ-Page then writes its own</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/file</span> find <span class="p">name</span>=(<span class="v">$dir</span> . <span class="s">&quot;/login.html&quot;</span>)]] = 0) <span class="p">do</span>={
+  <span class="k">:do</span> { <span class="k">/ip</span> hotspot reset-html FZ } <span class="p">on-error</span>={}
+  <span class="k">:delay</span> 1s
+  <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/file</span> find <span class="p">name</span>=<span class="v">$dir</span>]] = 0) <span class="p">do</span>={ <span class="k">:do</span> { <span class="k">/file</span> add <span class="p">type</span>=directory <span class="p">name</span>=<span class="v">$dir</span> } <span class="p">on-error</span>={} }
+}
+<span class="c"># Existing guests get the new limits at their next login</span>
+<span class="k">/ip</span> hotspot user set [find <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>] <span class="p">limit-uptime</span>=<span class="v">$FZDailyTime</span> <span class="p">limit-bytes-total</span>=([<span class="k">:tonum</span> <span class="v">$FZDailyMB</span>] * 1048576)
+
+<span class="c"># 7. Guest VPN</span>
+<span class="k">/ip</span> firewall mangle remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-VPN&quot;</span>]
+<span class="k">/ip</span> firewall mangle remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-MSS&quot;</span>]
+<span class="k">/ip</span> firewall nat remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-VPN-NAT&quot;</span>]
+<span class="k">/ip</span> route remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-VPN-Default&quot;</span>]
+<span class="k">:local</span> table <span class="s">&quot;VPN&quot;</span>
+<span class="k">:if</span> (<span class="v">$FZVPN</span> = <span class="s">&quot;own&quot;</span>) <span class="p">do</span>={
+  <span class="k">:global</span> WGProfiles
+  <span class="k">:local</span> p (<span class="v">$WGProfiles</span>-&gt;<span class="v">$FZWGProfile</span>)
+  <span class="k">:local</span> mtu (<span class="v">$p</span>-&gt;<span class="s">&quot;mtu&quot;</span>)
+  <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$mtu</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> mtu 1280 }
+  <span class="k">:local</span> psk (<span class="v">$p</span>-&gt;<span class="s">&quot;psk&quot;</span>)
+  <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$psk</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> psk <span class="s">&quot;&quot;</span> }
+  <span class="k">:local</span> wg <span class="v">$FZWGIf</span>
+  <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/interface</span> wireguard find <span class="p">name</span>=<span class="v">$wg</span>]] = 0) <span class="p">do</span>={ <span class="k">/interface</span> wireguard add <span class="p">name</span>=<span class="v">$wg</span> <span class="p">comment</span>=<span class="s">&quot;FZ-WG&quot;</span> }
+  <span class="k">/interface</span> wireguard set [find <span class="p">name</span>=<span class="v">$wg</span>] <span class="p">private-key</span>=(<span class="v">$p</span>-&gt;<span class="s">&quot;priv&quot;</span>) <span class="p">mtu</span>=<span class="v">$mtu</span>
+  <span class="k">/interface</span> wireguard peers remove [find <span class="p">interface</span>=<span class="v">$wg</span>]
+  <span class="k">/interface</span> wireguard peers add <span class="p">interface</span>=<span class="v">$wg</span> <span class="p">public-key</span>=(<span class="v">$p</span>-&gt;<span class="s">&quot;pub&quot;</span>) <span class="p">endpoint-address</span>=(<span class="v">$p</span>-&gt;<span class="s">&quot;host&quot;</span>) \
+    <span class="p">endpoint-port</span>=(<span class="v">$p</span>-&gt;<span class="s">&quot;port&quot;</span>) <span class="p">allowed-address</span>=0.0.0.0/0 <span class="p">persistent-keepalive</span>=25s <span class="p">comment</span>=(<span class="s">&quot;FZ-WG &quot;</span> . <span class="v">$FZWGProfile</span>)
+  <span class="k">:if</span> (<span class="v">$psk</span> != <span class="s">&quot;&quot;</span>) <span class="p">do</span>={ <span class="k">/interface</span> wireguard peers set [find <span class="p">interface</span>=<span class="v">$wg</span>] <span class="p">preshared-key</span>=<span class="v">$psk</span> }
+  <span class="k">/ip</span> address remove [find <span class="p">interface</span>=<span class="v">$wg</span>]
+  <span class="k">/ip</span> address add <span class="p">address</span>=(<span class="v">$p</span>-&gt;<span class="s">&quot;addr&quot;</span>) <span class="p">interface</span>=<span class="v">$wg</span> <span class="p">comment</span>=(<span class="s">&quot;FZ-WG &quot;</span> . <span class="v">$FZWGProfile</span>)
+  <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/routing</span> table find <span class="p">name</span>=<span class="s">&quot;FZ-VPN&quot;</span>]] = 0) <span class="p">do</span>={ <span class="k">/routing</span> table add <span class="p">name</span>=FZ-VPN fib }
+  <span class="k">/ip</span> route add <span class="p">dst-address</span>=0.0.0.0/0 <span class="p">gateway</span>=<span class="v">$wg</span> <span class="p">routing-table</span>=FZ-VPN <span class="p">comment</span>=<span class="s">&quot;FZ-VPN-Default&quot;</span>
+  <span class="k">/ip</span> firewall nat add <span class="p">chain</span>=srcnat <span class="p">out-interface</span>=<span class="v">$wg</span> <span class="p">action</span>=masquerade <span class="p">comment</span>=<span class="s">&quot;FZ-VPN-NAT&quot;</span>
+  <span class="k">:local</span> mssRange ((<span class="v">$FOMSS</span> + 1) . <span class="s">&quot;-65535&quot;</span>)
+  <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=forward <span class="p">protocol</span>=tcp <span class="p">tcp-flags</span>=syn <span class="p">out-interface</span>=<span class="v">$wg</span> <span class="p">tcp-mss</span>=<span class="v">$mssRange</span> <span class="p">action</span>=change-mss <span class="p">new-mss</span>=<span class="v">$FOMSS</span> <span class="p">passthrough</span>=yes <span class="p">comment</span>=<span class="s">&quot;FZ-MSS&quot;</span>
+  <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=forward <span class="p">protocol</span>=tcp <span class="p">tcp-flags</span>=syn <span class="p">in-interface</span>=<span class="v">$wg</span> <span class="p">tcp-mss</span>=<span class="v">$mssRange</span> <span class="p">action</span>=change-mss <span class="p">new-mss</span>=<span class="v">$FOMSS</span> <span class="p">passthrough</span>=yes <span class="p">comment</span>=<span class="s">&quot;FZ-MSS&quot;</span>
+  <span class="k">:set</span> table <span class="s">&quot;FZ-VPN&quot;</span>
+} <span class="p">else</span>={
+  <span class="k">/interface</span> wireguard remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-WG&quot;</span>]
+}
+<span class="k">:if</span> (<span class="v">$FZVPN</span> != <span class="s">&quot;off&quot;</span>) <span class="p">do</span>={
+  <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=prerouting <span class="p">in-interface</span>=fz-bridge <span class="p">dst-address-list</span>=!FZ-Block <span class="p">hotspot</span>=auth \
+    <span class="p">action</span>=mark-routing <span class="p">new-routing-mark</span>=<span class="v">$table</span> <span class="p">passthrough</span>=yes <span class="p">disabled</span>=yes <span class="p">comment</span>=<span class="s">&quot;FZ-VPN&quot;</span>
+}
+
+<span class="c"># 8. Clock: opening hours and the daily renewal need the right time</span>
+<span class="k">:if</span> (<span class="v">$FZHours</span> != <span class="s">&quot;always&quot;</span>) <span class="p">do</span>={
+  <span class="k">:do</span> {
+    <span class="k">:if</span> ([<span class="k">/system</span> ntp client get enabled] = false) <span class="p">do</span>={
+      <span class="k">/system</span> ntp client set <span class="p">enabled</span>=yes <span class="p">servers</span>=time.cloudflare.com,pool.ntp.org
+      <span class="k">:log</span> warning <span class="s">&quot;FZ-Apply: NTP client switched on (needed for opening hours)&quot;</span>
+    }
+  } <span class="p">on-error</span>={ <span class="k">:log</span> warning <span class="s">&quot;FZ-Apply: could not check the NTP client. Make sure the clock is right&quot;</span> }
+}
+
+<span class="c"># 9. Schedulers</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/system</span> scheduler find <span class="p">name</span>=<span class="s">&quot;FZ-Reset&quot;</span>]] = 0) <span class="p">do</span>={
+  <span class="k">/system</span> scheduler add <span class="p">name</span>=<span class="s">&quot;FZ-Reset&quot;</span> <span class="p">start-date</span>=[<span class="k">/system</span> clock get date] <span class="p">start-time</span>=(<span class="v">$FZResetTime</span> . <span class="s">&quot;:00&quot;</span>) <span class="p">interval</span>=1d <span class="p">on-event</span>=<span class="s">&quot;FZ-Reset&quot;</span> <span class="p">policy</span>=read,write,policy,test
+} <span class="p">else</span>={
+  <span class="k">/system</span> scheduler set [find <span class="p">name</span>=<span class="s">&quot;FZ-Reset&quot;</span>] <span class="p">start-time</span>=(<span class="v">$FZResetTime</span> . <span class="s">&quot;:00&quot;</span>)
+}
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/system</span> scheduler find <span class="p">name</span>=<span class="s">&quot;FZ-Tick&quot;</span>]] = 0) <span class="p">do</span>={
+  <span class="k">/system</span> scheduler add <span class="p">name</span>=<span class="s">&quot;FZ-Tick&quot;</span> <span class="p">start-date</span>=[<span class="k">/system</span> clock get date] <span class="p">start-time</span>=[<span class="k">/system</span> clock get time] <span class="p">interval</span>=1s <span class="p">on-event</span>=<span class="s">&quot;FZ-Tick&quot;</span> <span class="p">policy</span>=read,write,policy,test <span class="p">disabled</span>=yes
+}
+
+<span class="c"># 10. Start fresh: the next tick sets queues, users, WiFi and pages</span>
+<span class="k">/system</span> script environment remove [find <span class="p">name</span>=<span class="s">&quot;FZAddUser&quot;</span>]
+<span class="k">:set</span> FZDown 0
+<span class="k">:set</span> FZMode <span class="s">&quot;apply&quot;</span>
+<span class="k">:set</span> FZBusy false
+<span class="k">/system</span> scheduler enable [find <span class="p">name</span>=<span class="s">&quot;FZ-Tick&quot;</span>]
+<span class="k">:log</span> warning (<span class="s">&quot;FZ-Apply: done. enabled=&quot;</span> . <span class="v">$FZEnabled</span> . <span class="s">&quot; hours=&quot;</span> . <span class="v">$FZHours</span> . <span class="s">&quot; login=&quot;</span> . <span class="v">$FZLogin</span> . <span class="s">&quot; backup=&quot;</span> . <span class="v">$FZBackup</span> . <span class="s">&quot; vpn=&quot;</span> . <span class="v">$FZVPN</span> . <span class="s">&quot; radios=&quot;</span> . [<span class="k">:tostr</span> <span class="v">$radios</span>])</code></pre></div>
+<h3 id="a13-fz-tick">A.13 FZ-Tick</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Tick: runs every second. Works out what the free WiFi should be doing</span>
+<span class="c"># (off, closed, open, backup, offline), keeps the hold and VPN rules in line</span>
+<span class="c"># and creates a user for each new device. Changes are made by FZ-Mode.</span>
+<span class="k">:global</span> FZEnabled; <span class="k">:global</span> FZHours; <span class="k">:global</span> FZBackup; <span class="k">:global</span> FZGraceSec; <span class="k">:global</span> FZVPN; <span class="k">:global</span> FZWGIf; <span class="k">:global</span> FOWGIf
+<span class="k">:global</span> FZMode; <span class="k">:global</span> FZNext; <span class="k">:global</span> FZBusy; <span class="k">:global</span> FZDown; <span class="k">:global</span> FZAddUser
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZEnabled</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">/system</span> script run FreeWiFi-Settings }
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FOWGIf</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">/system</span> script run Starlink-Settings }
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZDown</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> FZDown 0 }
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZBusy</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> FZBusy false }
+
+<span class="c"># One function makes the user for a device (also used by the DHCP lease script)</span>
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZAddUser</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={
+  <span class="k">:global</span> FZAddUser <span class="p">do</span>={
+    <span class="k">:global</span> FZDailyTime; <span class="k">:global</span> FZDailyMB; <span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZMode
+    <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> hotspot user find <span class="p">name</span>=$1]] = 0) <span class="p">do</span>={
+      <span class="k">:local</span> mb <span class="v">$FZDailyMB</span>
+      <span class="k">:if</span> (<span class="v">$FZMode</span> = <span class="s">&quot;backup&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> mb <span class="v">$FZBackupMB</span> }
+      <span class="k">:local</span> off true
+      <span class="k">:if</span> (<span class="v">$FZMode</span> = <span class="s">&quot;open&quot;</span> || <span class="v">$FZMode</span> = <span class="s">&quot;backup&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> off false }
+      <span class="k">/ip</span> hotspot user add <span class="p">server</span>=FZ <span class="p">name</span>=$1 <span class="p">password</span>=$1 <span class="p">mac-address</span>=$1 <span class="p">profile</span>=FZ-Free <span class="p">limit-uptime</span>=<span class="v">$FZDailyTime</span> <span class="p">limit-bytes-total</span>=([<span class="k">:tonum</span> <span class="v">$mb</span>] * 1048576) <span class="p">disabled</span>=<span class="v">$off</span> <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>
+    }
+  }
+}
+
+<span class="c"># Nothing to do while FZ-Apply or FZ-Mode is working</span>
+<span class="k">:if</span> (<span class="v">$FZBusy</span> = false) <span class="p">do</span>={
+
+<span class="c"># Is the primary link down, and for how long?</span>
+<span class="k">:local</span> rtOff false
+<span class="k">:do</span> { <span class="k">:set</span> rtOff [<span class="k">/ip</span> route get [<span class="k">:pick</span> [<span class="k">/ip</span> route find <span class="p">comment</span>=<span class="s">&quot;FO-Starlink-Main&quot;</span>] 0] disabled] } <span class="p">on-error</span>={}
+<span class="k">:if</span> (<span class="v">$rtOff</span>) <span class="p">do</span>={ <span class="k">:set</span> FZDown (<span class="v">$FZDown</span> + 1) } <span class="p">else</span>={ <span class="k">:set</span> FZDown 0 }
+<span class="k">:local</span> late (<span class="v">$FZDown</span> &gt;= [<span class="k">:tonum</span> <span class="v">$FZGraceSec</span>])
+
+<span class="c"># Opening hours (closed until the clock is synced)</span>
+<span class="k">:local</span> open true
+<span class="k">:if</span> (<span class="v">$FZHours</span> != <span class="s">&quot;always&quot;</span>) <span class="p">do</span>={
+  <span class="k">:local</span> d [<span class="k">:find</span> <span class="v">$FZHours</span> <span class="s">&quot;-&quot;</span>]
+  <span class="k">:local</span> a [<span class="k">:totime</span> ([<span class="k">:pick</span> <span class="v">$FZHours</span> 0 <span class="v">$d</span>] . <span class="s">&quot;:00&quot;</span>)]
+  <span class="k">:local</span> b [<span class="k">:totime</span> ([<span class="k">:pick</span> <span class="v">$FZHours</span> (<span class="v">$d</span> + 1) [<span class="k">:len</span> <span class="v">$FZHours</span>]] . <span class="s">&quot;:00&quot;</span>)]
+  <span class="k">:local</span> t [<span class="k">:totime</span> [<span class="k">/system</span> clock get time]]
+  <span class="k">:if</span> (<span class="v">$a</span> &lt; <span class="v">$b</span>) <span class="p">do</span>={ <span class="k">:set</span> open (<span class="v">$t</span> &gt;= <span class="v">$a</span> &amp;&amp; <span class="v">$t</span> &lt; <span class="v">$b</span>) } <span class="p">else</span>={ <span class="k">:set</span> open (<span class="v">$t</span> &gt;= <span class="v">$a</span> || <span class="v">$t</span> &lt; <span class="v">$b</span>) }
+  <span class="k">:do</span> { <span class="k">:if</span> ([<span class="k">/system</span> ntp client get status] != <span class="s">&quot;synchronized&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> open false } } <span class="p">on-error</span>={}
+}
+
+<span class="k">:local</span> m <span class="s">&quot;open&quot;</span>
+<span class="k">:if</span> (<span class="v">$rtOff</span> &amp;&amp; <span class="v">$late</span>) <span class="p">do</span>={ <span class="k">:if</span> (<span class="v">$FZBackup</span> = <span class="s">&quot;always&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;backup&quot;</span> } <span class="p">else</span>={ <span class="k">:set</span> m <span class="s">&quot;offline&quot;</span> } }
+<span class="k">:if</span> (!<span class="v">$open</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;closed&quot;</span> }
+<span class="k">:if</span> (<span class="v">$FZEnabled</span> != <span class="s">&quot;yes&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;off&quot;</span> }
+
+<span class="c"># Hold: no guest traffic leaves the router</span>
+<span class="k">:local</span> hold (<span class="v">$m</span> = <span class="s">&quot;off&quot;</span> || <span class="v">$m</span> = <span class="s">&quot;closed&quot;</span> || <span class="v">$m</span> = <span class="s">&quot;offline&quot;</span> || (<span class="v">$rtOff</span> &amp;&amp; <span class="v">$FZBackup</span> = <span class="s">&quot;never&quot;</span>))
+<span class="k">:foreach</span> r <span class="p">in</span>=[<span class="k">/ip</span> firewall filter find <span class="p">comment</span>=<span class="s">&quot;FZ-Hold&quot;</span>] <span class="p">do</span>={
+  <span class="k">:if</span> ([<span class="k">/ip</span> firewall filter get <span class="v">$r</span> disabled] = <span class="v">$hold</span>) <span class="p">do</span>={
+    <span class="k">:if</span> (<span class="v">$hold</span>) <span class="p">do</span>={ <span class="k">/ip</span> firewall filter enable <span class="v">$r</span> } <span class="p">else</span>={ <span class="k">/ip</span> firewall filter disable <span class="v">$r</span> }
+  }
+}
+
+<span class="c"># Guest VPN rule follows the chosen tunnel; a paused tunnel means direct</span>
+<span class="k">:local</span> v false
+<span class="k">:if</span> (<span class="v">$FZVPN</span> = <span class="s">&quot;shield&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> v ([<span class="k">:len</span> [<span class="k">/ip</span> firewall mangle find <span class="p">comment</span>=<span class="s">&quot;FO-VPN-Shield&quot;</span> <span class="p">disabled</span>=no]] &gt; 0) }
+<span class="k">:do</span> {
+  <span class="k">:if</span> (<span class="v">$FZVPN</span> = <span class="s">&quot;lan&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> v (![<span class="k">/interface</span> wireguard get [find <span class="p">name</span>=<span class="v">$FOWGIf</span>] disabled]) }
+  <span class="k">:if</span> (<span class="v">$FZVPN</span> = <span class="s">&quot;own&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> v (![<span class="k">/interface</span> wireguard get [find <span class="p">name</span>=<span class="v">$FZWGIf</span>] disabled]) }
+} <span class="p">on-error</span>={ <span class="k">:set</span> v false }
+<span class="k">:foreach</span> r <span class="p">in</span>=[<span class="k">/ip</span> firewall mangle find <span class="p">comment</span>=<span class="s">&quot;FZ-VPN&quot;</span>] <span class="p">do</span>={
+  <span class="k">:if</span> ([<span class="k">/ip</span> firewall mangle get <span class="v">$r</span> disabled] = <span class="v">$v</span>) <span class="p">do</span>={
+    <span class="k">:if</span> (<span class="v">$v</span>) <span class="p">do</span>={ <span class="k">/ip</span> firewall mangle enable <span class="v">$r</span> } <span class="p">else</span>={ <span class="k">/ip</span> firewall mangle disable <span class="v">$r</span> }
+  }
+}
+
+<span class="c"># State change: hand over to FZ-Mode</span>
+<span class="k">:if</span> (<span class="v">$m</span> != <span class="v">$FZMode</span>) <span class="p">do</span>={
+  <span class="k">:set</span> FZNext <span class="v">$m</span>
+  <span class="k">/system</span> script run FZ-Mode
+}
+
+<span class="c"># New devices: make their user, then let the hotspot see them afresh so the</span>
+<span class="c"># MAC login happens at once</span>
+<span class="k">:if</span> (<span class="v">$FZMode</span> = <span class="s">&quot;open&quot;</span> || <span class="v">$FZMode</span> = <span class="s">&quot;backup&quot;</span>) <span class="p">do</span>={
+  <span class="k">:foreach</span> h <span class="p">in</span>=[<span class="k">/ip</span> hotspot host find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span> <span class="p">authorized</span>=no] <span class="p">do</span>={
+    <span class="k">:local</span> mac [<span class="k">:tostr</span> [<span class="k">/ip</span> hotspot host get <span class="v">$h</span> mac-address]]
+    <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> hotspot user find <span class="p">name</span>=<span class="v">$mac</span>]] = 0) <span class="p">do</span>={
+      <span class="v">$FZAddUser</span> <span class="v">$mac</span>
+      <span class="k">/ip</span> hotspot host remove <span class="v">$h</span>
+    }
+  }
+}
+}</code></pre></div>
+<h3 id="a14-fz-mode">A.14 FZ-Mode</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Mode: moves the free WiFi from FZMode to FZNext. Run by FZ-Tick.</span>
+<span class="c">#   off     = guest WiFi switched off</span>
+<span class="c">#   closed  = outside opening hours (WiFi up, page says when it opens)</span>
+<span class="c">#   open    = normal free allowance</span>
+<span class="c">#   backup  = backup link with the backup limits</span>
+<span class="c">#   offline = primary link down too long (page says &quot;short break&quot;)</span>
+<span class="k">:global</span> FZMode; <span class="k">:global</span> FZNext; <span class="k">:global</span> FZBusy; <span class="k">:global</span> FZDriver
+<span class="k">:global</span> FZDailyMB; <span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZSpeedDown; <span class="k">:global</span> FZSpeedUp; <span class="k">:global</span> FZTotalDown; <span class="k">:global</span> FZTotalUp
+<span class="k">:global</span> FZBackupDown; <span class="k">:global</span> FZBackupUp; <span class="k">:global</span> FZBackupTotalDown; <span class="k">:global</span> FZBackupTotalUp
+<span class="k">:local</span> old <span class="v">$FZMode</span>
+<span class="k">:local</span> new <span class="v">$FZNext</span>
+<span class="k">:set</span> FZBusy true
+<span class="k">:do</span> {
+  <span class="k">:local</span> run <span class="p">do</span>={ <span class="k">:local</span> f [<span class="k">:parse</span> $1]; <span class="k">:return</span> [<span class="v">$f</span>] }
+  <span class="k">:local</span> live (<span class="v">$new</span> = <span class="s">&quot;open&quot;</span> || <span class="v">$new</span> = <span class="s">&quot;backup&quot;</span>)
+
+<span class="c">  # Guest WiFi on or off</span>
+  <span class="k">:local</span> wifiCmd <span class="s">&quot;enable&quot;</span>
+  <span class="k">:if</span> (<span class="v">$new</span> = <span class="s">&quot;off&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> wifiCmd <span class="s">&quot;disable&quot;</span> }
+  <span class="k">:if</span> (<span class="v">$FZDriver</span> = <span class="s">&quot;wifi&quot;</span> || <span class="v">$FZDriver</span> = <span class="s">&quot;wireless&quot;</span>) <span class="p">do</span>={
+    <span class="k">:do</span> { <span class="v">$run</span> (<span class="s">&quot;/interface &quot;</span> . <span class="v">$FZDriver</span> . <span class="s">&quot; &quot;</span> . <span class="v">$wifiCmd</span> . <span class="s">&quot; [find comment=\&quot;FZ\&quot;]&quot;</span>) } <span class="p">on-error</span>={ <span class="k">:log</span> warning <span class="s">&quot;FZ: could not switch the guest WiFi&quot;</span> }
+  }
+
+<span class="c">  # Limits for the new state</span>
+  <span class="k">:local</span> mb <span class="v">$FZDailyMB</span>
+  <span class="k">:local</span> rate (<span class="v">$FZSpeedUp</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZSpeedDown</span>)
+  <span class="k">:local</span> total (<span class="v">$FZTotalUp</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZTotalDown</span>)
+  <span class="k">:if</span> (<span class="v">$new</span> = <span class="s">&quot;backup&quot;</span>) <span class="p">do</span>={
+    <span class="k">:set</span> mb <span class="v">$FZBackupMB</span>
+    <span class="k">:set</span> rate (<span class="v">$FZBackupUp</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZBackupDown</span>)
+    <span class="k">:set</span> total (<span class="v">$FZBackupTotalUp</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZBackupTotalDown</span>)
+  }
+  <span class="k">/queue</span> simple set [find <span class="p">name</span>=<span class="s">&quot;FZ-Guests&quot;</span>] <span class="p">max-limit</span>=<span class="v">$total</span>
+  <span class="k">/ip</span> hotspot user profile set [find <span class="p">name</span>=<span class="s">&quot;FZ-Free&quot;</span>] <span class="p">rate-limit</span>=<span class="v">$rate</span>
+
+<span class="c">  # Users: switched off unless the WiFi is live, limits per state</span>
+  <span class="k">:if</span> (<span class="v">$live</span>) <span class="p">do</span>={
+    <span class="k">/ip</span> hotspot user set [find <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>] <span class="p">limit-bytes-total</span>=([<span class="k">:tonum</span> <span class="v">$mb</span>] * 1048576) <span class="p">disabled</span>=no
+  } <span class="p">else</span>={
+    <span class="k">/ip</span> hotspot user disable [find <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>]
+  }
+
+<span class="c">  # Log everyone out so the new state applies (devices log back in by</span>
+<span class="c">  # themselves), and let the hotspot look at waiting devices again</span>
+  <span class="k">/ip</span> hotspot active remove [find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span>]
+  <span class="k">:if</span> (<span class="v">$live</span>) <span class="p">do</span>={ <span class="k">/ip</span> hotspot host remove [find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span> <span class="p">authorized</span>=no] }
+
+  <span class="k">:set</span> FZMode <span class="v">$new</span>
+  <span class="k">/system</span> script run FZ-Page
+  <span class="k">:log</span> warning (<span class="s">&quot;FZ: free WiFi &quot;</span> . <span class="v">$old</span> . <span class="s">&quot; -&gt; &quot;</span> . <span class="v">$new</span>)
+} <span class="p">on-error</span>={
+  <span class="k">:log</span> error (<span class="s">&quot;FZ-Mode: failed going &quot;</span> . <span class="v">$old</span> . <span class="s">&quot; -&gt; &quot;</span> . <span class="v">$new</span> . <span class="s">&quot;, will retry&quot;</span>)
+}
+<span class="k">:set</span> FZBusy false</code></pre></div>
+<h3 id="a15-fz-page">A.15 FZ-Page</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Page: writes the guest pages into the hotspot folder. Run by FZ-Mode</span>
+<span class="c"># whenever the state changes. The page text lives in src/portal/ in the repo.</span>
+<span class="k">:global</span> FZBrand; <span class="k">:global</span> FZLogin; <span class="k">:global</span> FZHours; <span class="k">:global</span> FZResetTime; <span class="k">:global</span> FZMode
+<span class="k">:local</span> brand <span class="v">$FZBrand</span>
+<span class="k">:local</span> state <span class="v">$FZMode</span>
+<span class="k">:local</span> login <span class="v">$FZLogin</span>
+<span class="k">:local</span> hours <span class="v">$FZHours</span>
+<span class="k">:local</span> reset <span class="v">$FZResetTime</span>
+<span class="k">:local</span> dir [<span class="k">/ip</span> hotspot profile get [find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>] html-directory]
+<span class="k">:local</span> put <span class="p">do</span>={
+  <span class="k">:local</span> f [<span class="k">/file</span> find <span class="p">name</span>=$1]
+  <span class="k">:if</span> ([<span class="k">:len</span> <span class="v">$f</span>] &gt; 0) <span class="p">do</span>={ <span class="k">/file</span> set <span class="v">$f</span> <span class="p">contents</span>=$2 } <span class="p">else</span>={ <span class="k">/file</span> add <span class="p">name</span>=$1 <span class="p">contents</span>=$2 }
+}
+<span class="k">:foreach</span> p <span class="p">in</span>={<span class="s">&quot;login.html&quot;</span>;<span class="s">&quot;alogin.html&quot;</span>;<span class="s">&quot;status.html&quot;</span>;<span class="s">&quot;logout.html&quot;</span>;<span class="s">&quot;error.html&quot;</span>;<span class="s">&quot;redirect.html&quot;</span>;<span class="s">&quot;rlogin.html&quot;</span>;<span class="s">&quot;errors.txt&quot;</span>} <span class="p">do</span>={
+  <span class="k">:local</span> c <span class="s">&quot;&quot;</span>
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;login.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p id=\&quot;m\&quot;&gt;Connecting&amp;hellip;&lt;/p&gt;\n&lt;form name=\&quot;f\&quot; action=\&quot;\$(link-login-only)\&quot; method=\&quot;post\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;username\&quot; value=\&quot;\$(mac)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;password\&quot; value=\&quot;\$(mac)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;dst\&quot; value=\&quot;\$(link-orig)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;popup\&quot; value=\&quot;false\&quot;&gt;\n&lt;button id=\&quot;b\&quot; hidden&gt;Connect free&lt;/button&gt;\n&lt;/form&gt;\n&lt;small id=\&quot;n\&quot;&gt;&lt;/small&gt;\n&lt;/main&gt;\n&lt;script&gt;\nvar st=\&quot;&quot;</span> . <span class="v">$state</span> . <span class="s">&quot;\&quot;,lm=\&quot;&quot;</span> . <span class="v">$login</span> . <span class="s">&quot;\&quot;,hrs=\&quot;&quot;</span> . <span class="v">$hours</span> . <span class="s">&quot;\&quot;,rst=\&quot;&quot;</span> . <span class="v">$reset</span> . <span class="s">&quot;\&quot;,e=\&quot;\$(error)\&quot;;\nvar m=document.getElementById(\&quot;m\&quot;),b=document.getElementById(\&quot;b\&quot;),n=document.getElementById(\&quot;n\&quot;);\nfunction say(a,c){m.textContent=a;n.textContent=c||\&quot;\&quot;}\nfunction tries(k){try{if(k!=null)sessionStorage.fz=k;return +(sessionStorage.fz||0)}catch(x){return 9}}\nvar lim={FZ_TIME:\&quot;You have used today&#x27;s free time.\&quot;,FZ_DATA:\&quot;You have used today&#x27;s free data.\&quot;};\nif(st==\&quot;closed\&quot;)say(\&quot;Free WiFi is closed right now.\&quot;,\&quot;Open daily \&quot;+hrs+\&quot;.\&quot;);\nelse if(st==\&quot;offline\&quot;)say(\&quot;Free WiFi is taking a short break.\&quot;,\&quot;Please try again in a few minutes.\&quot;);\nelse if(st==\&quot;off\&quot;)say(\&quot;Free WiFi is not available right now.\&quot;);\nelse if(lim[e])say(lim[e],\&quot;Your free allowance renews at \&quot;+rst+\&quot;.\&quot;);\nelse if(e==\&quot;FZ_BUSY\&quot;)say(\&quot;This device is already connected.\&quot;);\nelse if(e&amp;&amp;tries()&lt;3){tries(tries()+1);say(\&quot;Connecting…\&quot;);setTimeout(function(){document.f.submit()},2500)}\nelse if(e){say(\&quot;We could not connect you.\&quot;,\&quot;Tap to try again.\&quot;);b.hidden=false;tries(0)}\nelse if(lm==\&quot;auto\&quot;)document.f.submit();\nelse{say(\&quot;Free internet. No sign-up needed.\&quot;);b.hidden=false}\n&lt;/script&gt;\n&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;alogin.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;meta http-equiv=\&quot;refresh\&quot; content=\&quot;2; url=\$(link-redirect)\&quot;&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p&gt;You&#x27;re online. Enjoy!&lt;/p&gt;\n&lt;small&gt;\$(if session-time-left)Time left today: \$(session-time-left)\$(endif)&lt;/small&gt;\n&lt;/main&gt;\n&lt;script&gt;try{sessionStorage.fz=0}catch(x){}&lt;/script&gt;\n&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;status.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;meta http-equiv=\&quot;refresh\&quot; content=\&quot;60\&quot;&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p&gt;You&#x27;re online.&lt;/p&gt;\n&lt;p&gt;\$(if session-time-left)Time left today: \$(session-time-left)&lt;br&gt;\$(endif)\$(if remain-bytes-total)Data left today: &lt;span id=\&quot;d\&quot;&gt;\$(remain-bytes-total)&lt;/span&gt;\$(endif)&lt;/p&gt;\n&lt;small&gt;Your free allowance renews at &quot;</span> . <span class="v">$reset</span> . <span class="s">&quot;.&lt;/small&gt;\n&lt;/main&gt;\n&lt;script&gt;var d=document.getElementById(\&quot;d\&quot;);if(d){var v=+d.textContent;if(v&gt;=0)d.textContent=v&gt;=1048576\?Math.floor(v/1048576)+\&quot; MB\&quot;:Math.floor(v/1024)+\&quot; KB\&quot;}&lt;/script&gt;\n&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;logout.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p&gt;You&#x27;re signed out. See you soon!&lt;/p&gt;\n&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;error.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p&gt;Something went wrong.&lt;/p&gt;\n&lt;small&gt;Turn WiFi off and on again, then try once more.&lt;/small&gt;\n&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;redirect.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;html&gt;&lt;head&gt;&lt;meta http-equiv=\&quot;refresh\&quot; content=\&quot;0; url=\$(link-redirect)\&quot;&gt;&lt;/head&gt;&lt;body&gt;&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;rlogin.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;html&gt;&lt;head&gt;&lt;meta http-equiv=\&quot;refresh\&quot; content=\&quot;0; url=\$(link-redirect)\&quot;&gt;&lt;/head&gt;&lt;body&gt;&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;errors.txt&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;# Free WiFi: short codes, turned into friendly text by login.html\ninternal-error = FZ_ERROR\nconfig-error = FZ_ERROR\nnot-logged-in = FZ_ERROR\nippool-empty = FZ_ERROR\nshutting-down = FZ_ERROR\nuser-session-limit = FZ_BUSY\nlicense-session-limit = FZ_ERROR\nwrong-mac-username = FZ_USER\nchap-missing = FZ_ERROR\ninvalid-username = FZ_USER\ninvalid-mac = FZ_USER\nuptime-limit = FZ_TIME\ntraffic-limit = FZ_DATA\nradius-timeout = FZ_ERROR\nauth-in-progress = FZ_WAIT\nradius-reply = FZ_ERROR\n&quot;</span>) }
+  <span class="k">:do</span> { <span class="v">$put</span> (<span class="v">$dir</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$p</span>) <span class="v">$c</span> } <span class="p">on-error</span>={ <span class="k">:log</span> error (<span class="s">&quot;FZ-Page: could not write &quot;</span> . <span class="v">$dir</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$p</span>) }
+}</code></pre></div>
+<h3 id="a16-fz-reset">A.16 FZ-Reset</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Reset: runs daily at FZResetTime. Renews every device&#x27;s allowance and</span>
+<span class="c"># forgets devices that are no longer around (keeps the user list short,</span>
+<span class="c"># also of phones that changed their random MAC).</span>
+<span class="k">:global</span> FZMode; <span class="k">:global</span> FZBusy
+<span class="k">:local</span> here [<span class="k">:toarray</span> <span class="s">&quot;&quot;</span>]
+<span class="k">:foreach</span> h <span class="p">in</span>=[<span class="k">/ip</span> hotspot host find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span>] <span class="p">do</span>={ <span class="k">:set</span> here (<span class="v">$here</span>, [<span class="k">:tostr</span> [<span class="k">/ip</span> hotspot host get <span class="v">$h</span> mac-address]]) }
+<span class="k">:local</span> gone 0
+<span class="k">:foreach</span> u <span class="p">in</span>=[<span class="k">/ip</span> hotspot user find <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>] <span class="p">do</span>={
+  <span class="k">:if</span> ([<span class="k">:typeof</span> [<span class="k">:find</span> <span class="v">$here</span> [<span class="k">/ip</span> hotspot user get <span class="v">$u</span> name]]] != <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={
+    <span class="k">/ip</span> hotspot user remove <span class="v">$u</span>
+    <span class="k">:set</span> gone (<span class="v">$gone</span> + 1)
+  }
+}
+<span class="k">/ip</span> hotspot user reset-counters [find <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>]
+<span class="k">/ip</span> hotspot active remove [find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span>]
+<span class="k">:if</span> (<span class="v">$FZMode</span> = <span class="s">&quot;open&quot;</span> || <span class="v">$FZMode</span> = <span class="s">&quot;backup&quot;</span>) <span class="p">do</span>={ <span class="k">/ip</span> hotspot host remove [find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span> <span class="p">authorized</span>=no] }
+<span class="k">:log</span> warning (<span class="s">&quot;FZ: daily allowance renewed, &quot;</span> . <span class="v">$gone</span> . <span class="s">&quot; old devices forgotten&quot;</span>)</code></pre></div>
+<h3 id="a17-fz-toggle">A.17 FZ-Toggle</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Toggle: switches the free WiFi on or off and saves the choice in</span>
+<span class="c"># FreeWiFi-Settings (survives reboots). Takes effect within a second.</span>
+<span class="k">:global</span> FZEnabled
+<span class="k">/system</span> script run FreeWiFi-Settings
+<span class="k">:local</span> now <span class="s">&quot;yes&quot;</span>
+<span class="k">:if</span> (<span class="v">$FZEnabled</span> = <span class="s">&quot;yes&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> now <span class="s">&quot;no&quot;</span> }
+<span class="k">:local</span> key <span class="s">&quot;:global FZEnabled \&quot;&quot;</span>
+<span class="k">:local</span> src [<span class="k">/system</span> script get [find <span class="p">name</span>=<span class="s">&quot;FreeWiFi-Settings&quot;</span>] source]
+<span class="k">:local</span> a [<span class="k">:find</span> <span class="v">$src</span> <span class="v">$key</span>]
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$a</span>] != <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Toggle: FZEnabled line not found in FreeWiFi-Settings&quot;</span> }
+<span class="k">:local</span> s (<span class="v">$a</span> + [<span class="k">:len</span> <span class="v">$key</span>])
+<span class="k">:local</span> e [<span class="k">:find</span> <span class="v">$src</span> <span class="s">&quot;\&quot;&quot;</span> <span class="v">$s</span>]
+<span class="k">/system</span> script set [find <span class="p">name</span>=<span class="s">&quot;FreeWiFi-Settings&quot;</span>] <span class="p">source</span>=([<span class="k">:pick</span> <span class="v">$src</span> 0 <span class="v">$s</span>] . <span class="v">$now</span> . [<span class="k">:pick</span> <span class="v">$src</span> <span class="v">$e</span> [<span class="k">:len</span> <span class="v">$src</span>]])
+<span class="k">:set</span> FZEnabled <span class="v">$now</span>
+<span class="k">:if</span> (<span class="v">$now</span> = <span class="s">&quot;yes&quot;</span>) <span class="p">do</span>={ <span class="k">:log</span> warning <span class="s">&quot;FZ: free WiFi switched ON&quot;</span> } <span class="p">else</span>={ <span class="k">:log</span> warning <span class="s">&quot;FZ: free WiFi switched OFF&quot;</span> }
+<span class="k">:put</span> (<span class="s">&quot;Free WiFi is now &quot;</span> . <span class="v">$now</span>)</code></pre></div>
+<h3 id="a18-fz-status">A.18 FZ-Status</h3>
+<p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
+<div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Status: one-screen summary of the free WiFi. Prints in Terminal and</span>
+<span class="c"># writes to the Log (so it also works from WebFig &quot;Run Script&quot;).</span>
+<span class="k">:global</span> FZMode; <span class="k">:global</span> FZEnabled; <span class="k">:global</span> FZHours; <span class="k">:global</span> FZLogin; <span class="k">:global</span> FZBackup; <span class="k">:global</span> FZGraceSec
+<span class="k">:global</span> FZVPN; <span class="k">:global</span> FZWGProfile; <span class="k">:global</span> FZDailyTime; <span class="k">:global</span> FZDailyMB; <span class="k">:global</span> FZSpeedDown; <span class="k">:global</span> FZSpeedUp
+<span class="k">:global</span> FZTotalDown; <span class="k">:global</span> FZTotalUp; <span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZBackupDown; <span class="k">:global</span> FZBackupUp; <span class="k">:global</span> FZDown
+<span class="k">:global</span> FZSSID; <span class="k">:global</span> FZResetTime
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZEnabled</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">/system</span> script run FreeWiFi-Settings }
+<span class="k">:local</span> out <span class="p">do</span>={ <span class="k">:put</span> $1; <span class="k">:log</span> info (<span class="s">&quot;FZ-Status: &quot;</span> . $1) }
+
+<span class="k">:local</span> vpnOn <span class="s">&quot;no&quot;</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> firewall mangle find <span class="p">comment</span>=<span class="s">&quot;FZ-VPN&quot;</span> <span class="p">disabled</span>=no]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> vpnOn <span class="s">&quot;yes&quot;</span> }
+<span class="k">:local</span> hold <span class="s">&quot;no&quot;</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> firewall filter find <span class="p">comment</span>=<span class="s">&quot;FZ-Hold&quot;</span> <span class="p">disabled</span>=no]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> hold <span class="s">&quot;yes&quot;</span> }
+<span class="k">:local</span> ntp <span class="s">&quot;not checked&quot;</span>
+<span class="k">:do</span> { <span class="k">:set</span> ntp [<span class="k">/system</span> ntp client get status] } <span class="p">on-error</span>={}
+<span class="k">:local</span> vpn <span class="v">$FZVPN</span>
+<span class="k">:if</span> (<span class="v">$FZVPN</span> = <span class="s">&quot;own&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> vpn (<span class="s">&quot;own (&quot;</span> . <span class="v">$FZWGProfile</span> . <span class="s">&quot;)&quot;</span>) }
+
+<span class="v">$out</span> (<span class="s">&quot;State           : &quot;</span> . <span class="v">$FZMode</span> . <span class="s">&quot;  (enabled &quot;</span> . <span class="v">$FZEnabled</span> . <span class="s">&quot;, hours &quot;</span> . <span class="v">$FZHours</span> . <span class="s">&quot;)&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;WiFi name       : &quot;</span> . <span class="v">$FZSSID</span> . <span class="s">&quot;  (login &quot;</span> . <span class="v">$FZLogin</span> . <span class="s">&quot;)&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;Devices online  : &quot;</span> . [<span class="k">:len</span> [<span class="k">/ip</span> hotspot active find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span>]] . <span class="s">&quot; of &quot;</span> . [<span class="k">:len</span> [<span class="k">/ip</span> hotspot host find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span>]] . <span class="s">&quot; connected&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;Devices today   : &quot;</span> . [<span class="k">:len</span> [<span class="k">/ip</span> hotspot user find <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>]] . <span class="s">&quot; (renews &quot;</span> . <span class="v">$FZResetTime</span> . <span class="s">&quot;)&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;Free allowance  : &quot;</span> . <span class="v">$FZDailyTime</span> . <span class="s">&quot;, &quot;</span> . <span class="v">$FZDailyMB</span> . <span class="s">&quot; MB, &quot;</span> . <span class="v">$FZSpeedDown</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZSpeedUp</span> . <span class="s">&quot; per device, &quot;</span> . <span class="v">$FZTotalDown</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZTotalUp</span> . <span class="s">&quot; total&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;When primary down: &quot;</span> . <span class="v">$FZBackup</span> . <span class="s">&quot; after &quot;</span> . <span class="v">$FZGraceSec</span> . <span class="s">&quot;s (down now &quot;</span> . <span class="v">$FZDown</span> . <span class="s">&quot;s)&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;Backup allowance: &quot;</span> . <span class="v">$FZBackupMB</span> . <span class="s">&quot; MB, &quot;</span> . <span class="v">$FZBackupDown</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZBackupUp</span> . <span class="s">&quot; per device&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;Guest VPN       : &quot;</span> . <span class="v">$vpn</span> . <span class="s">&quot;, in tunnel now &quot;</span> . <span class="v">$vpnOn</span>)
+<span class="v">$out</span> (<span class="s">&quot;Traffic held    : &quot;</span> . <span class="v">$hold</span>)
+<span class="v">$out</span> (<span class="s">&quot;Clock           : &quot;</span> . [<span class="k">/system</span> clock get time] . <span class="s">&quot; (NTP &quot;</span> . <span class="v">$ntp</span> . <span class="s">&quot;)&quot;</span>)</code></pre></div>
 <h2 id="appendix-b-wg-profiles-template">Appendix B: WG-Profiles template</h2>
 <div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># ================================================================</span>
 <span class="c">#  WIREGUARD PROFILES (FO v2)</span>
@@ -1204,7 +2042,7 @@ body {
 
 <span class="k">:log</span> warning <span class="s">&quot;FO cleanup: done. Now import fo-install-v2.rsc&quot;</span>
 <span class="k">:put</span> <span class="s">&quot;FO cleanup done. Now run:  /import file-name=fo-install-v2.rsc&quot;</span></code></pre></div></details>
-<details class="file"><summary><span class="fname">fo-install-v2.rsc</span><span class="fdesc">Installs v2. Import second. 494 lines</span></summary><div class="code"><div class="code-bar"><span>fo-install-v2.rsc</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># ================================================================</span>
+<details class="file"><summary><span class="fname">fo-install-v2.rsc</span><span class="fdesc">Installs v2. Import second. 502 lines</span></summary><div class="code"><div class="code-bar"><span>fo-install-v2.rsc</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># ================================================================</span>
 <span class="c">#  FO v2 INSTALLER: Starlink/MTN failover + VPN shield (RouterOS 7.24+)</span>
 <span class="c">#  Run fo-cleanup-v1.rsc first if you used the v1 manual.</span>
 <span class="c">#  Import:  /import file-name=fo-install-v2.rsc</span>
@@ -1306,7 +2144,8 @@ body {
 <span class="c">    # 4. Sensor. Netwatch pulls the Starlink route itself the moment a burst fails.\n\</span>
     <span class="k">/tool</span> netwatch remove [find <span class="p">comment</span>=\&quot;FO-Probe\&quot;]\n\
     <span class="k">:local</span> down (\&quot;<span class="k">:if</span> ([<span class="k">/interface</span> get [find <span class="p">name</span>=\\\&quot;\&quot; . \<span class="v">$FOMTNPort</span> . \&quot;\\\&quot;] running]) <span class="p">do</span>={ <span class="k">/ip</span> route disable [find <span class="p">comment</span>=\\\&quot;FO-Starlink-Main\\\&quot;] }\&quot;)\n\
-    <span class="k">/tool</span> netwatch add <span class="p">host</span>=\<span class="v">$FOMonitorHost</span> <span class="p">type</span>=icmp <span class="p">interval</span>=\<span class="v">$FOProbeInterval</span> <span class="p">timeout</span>=\<span class="v">$FOProbeTimeout</span> <span class="p">packet-count</span>=\<span class="v">$FOProbeCount</span> <span class="p">packet-interval</span>=\<span class="v">$FOProbeSpacing</span> <span class="p">thr-loss-percent</span>=\<span class="v">$FOProbeLoss</span> <span class="p">thr-avg</span>=\<span class="v">$FOProbeMaxAvg</span> <span class="p">early-failure-detection</span>=yes <span class="p">startup-delay</span>=30s <span class="p">up-script</span>=\&quot;\&quot; <span class="p">down-script</span>=\<span class="v">$down</span> <span class="p">comment</span>=\&quot;FO-Probe\&quot;\n\
+    <span class="k">/tool</span> netwatch add <span class="p">host</span>=\<span class="v">$FOMonitorHost</span> <span class="p">type</span>=icmp <span class="p">interval</span>=\<span class="v">$FOProbeInterval</span> <span class="p">timeout</span>=\<span class="v">$FOProbeTimeout</span> <span class="p">packet-count</span>=\<span class="v">$FOProbeCount</span> <span class="p">packet-interval</span>=\<span class="v">$FOProbeSpacing</span> <span class="p">thr-loss-percent</span>=\<span class="v">$FOProbeLoss</span> <span class="p">thr-avg</span>=\<span class="v">$FOP</span>\
+    robeMaxAvg <span class="p">early-failure-detection</span>=yes <span class="p">startup-delay</span>=30s <span class="p">up-script</span>=\&quot;\&quot; <span class="p">down-script</span>=\<span class="v">$down</span> <span class="p">comment</span>=\&quot;FO-Probe\&quot;\n\
     \n\
 <span class="c">    # 5. VPN plumbing\n\</span>
     <span class="k">:local</span> wg \<span class="v">$FOWGIf</span>\n\
@@ -1335,9 +2174,11 @@ body {
     <span class="k">/ip</span> firewall mangle remove [find <span class="p">comment</span>=\&quot;FO-VPN-Shield\&quot;]\n\
     <span class="k">:local</span> hs false\n\
     <span class="k">:if</span> (\<span class="v">$FOHotspot</span> = \&quot;yes\&quot;) <span class="p">do</span>={ <span class="k">:set</span> hs true }\n\
-    <span class="k">:if</span> (\<span class="v">$FOHotspot</span> = \&quot;auto\&quot; &amp;&amp; [<span class="k">:len</span> [<span class="k">/ip</span> hotspot find]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> hs true }\n\
+<span class="c">    # (the free WiFi hotspot \&quot;FZ\&quot; is on its own network and does not count)\n\</span>
+    <span class="k">:if</span> (\<span class="v">$FOHotspot</span> = \&quot;auto\&quot; &amp;&amp; [<span class="k">:len</span> [<span class="k">/ip</span> hotspot find where name!=\&quot;FZ\&quot;]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> hs true }\n\
     <span class="k">:if</span> (\<span class="v">$hs</span>) <span class="p">do</span>={\n\
-      <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=prerouting <span class="p">src-address-list</span>=FO-Local <span class="p">dst-address-list</span>=!FO-Local <span class="p">hotspot</span>=auth <span class="p">action</span>=mark-routing <span class="p">new-routing-mark</span>=VPN <span class="p">passthrough</span>=yes <span class="p">disabled</span>=yes <span class="p">comment</span>=\&quot;FO-VPN-Shield\&quot;\n\
+      <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=prerouting <span class="p">src-address-list</span>=FO-Local <span class="p">dst-address-list</span>=!FO-Local <span class="p">hotspot</span>=auth <span class="p">action</span>=mark-routing <span class="p">new-routing-mark</span>=VPN <span class="p">passthrough</span>=yes <span class="p">disabled</span>=yes <span class="p">comment</span>=\&quot;FO-VPN-Shiel\
+    d\&quot;\n\
     } <span class="p">else</span>={\n\
       <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=prerouting <span class="p">src-address-list</span>=FO-Local <span class="p">dst-address-list</span>=!FO-Local <span class="p">action</span>=mark-routing <span class="p">new-routing-mark</span>=VPN <span class="p">passthrough</span>=yes <span class="p">disabled</span>=yes <span class="p">comment</span>=\&quot;FO-VPN-Shield\&quot;\n\
     }\n\
@@ -1499,7 +2340,8 @@ body {
     <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/interface</span> wireguard find <span class="p">name</span>=\<span class="v">$wg</span>]] = 0) <span class="p">do</span>={ <span class="k">/interface</span> wireguard add <span class="p">name</span>=\<span class="v">$wg</span> }\n\
     <span class="k">/interface</span> wireguard set [find <span class="p">name</span>=\<span class="v">$wg</span>] <span class="p">private-key</span>=(\<span class="v">$p</span>-&gt;\&quot;priv\&quot;) <span class="p">mtu</span>=\<span class="v">$mtu</span>\n\
     <span class="k">/interface</span> wireguard peers remove [find <span class="p">interface</span>=\<span class="v">$wg</span>]\n\
-    <span class="k">/interface</span> wireguard peers add <span class="p">interface</span>=\<span class="v">$wg</span> <span class="p">public-key</span>=(\<span class="v">$p</span>-&gt;\&quot;pub\&quot;) <span class="p">endpoint-address</span>=(\<span class="v">$p</span>-&gt;\&quot;host\&quot;) <span class="p">endpoint-port</span>=(\<span class="v">$p</span>-&gt;\&quot;port\&quot;) <span class="p">allowed-address</span>=0.0.0.0/0 <span class="p">persistent-keepalive</span>=25s <span class="p">comment</span>=(\&quot;FO-WG \&quot; . \<span class="v">$name</span>)\n\
+    <span class="k">/interface</span> wireguard peers add <span class="p">interface</span>=\<span class="v">$wg</span> <span class="p">public-key</span>=(\<span class="v">$p</span>-&gt;\&quot;pub\&quot;) <span class="p">endpoint-address</span>=(\<span class="v">$p</span>-&gt;\&quot;host\&quot;) <span class="p">endpoint-port</span>=(\<span class="v">$p</span>-&gt;\&quot;port\&quot;) <span class="p">allowed-address</span>=0.0.0.0/0 <span class="p">persistent-keepalive</span>=25s <span class="p">comment</span>=(\&quot;FO-WG \&quot; . \<span class="v">$nam</span>\
+    e)\n\
     <span class="k">:if</span> (\<span class="v">$psk</span> != \&quot;\&quot;) <span class="p">do</span>={ <span class="k">/interface</span> wireguard peers set [find <span class="p">interface</span>=\<span class="v">$wg</span>] <span class="p">preshared-key</span>=\<span class="v">$psk</span> }\n\
     \n\
 <span class="c">    # Exactly one address on the tunnel (stale /32s break return traffic)\n\</span>
@@ -1578,9 +2420,13 @@ body {
       <span class="k">:if</span> ([<span class="k">:typeof</span> \<span class="v">$mtu</span>] = \&quot;nothing\&quot;) <span class="p">do</span>={ <span class="k">:set</span> mtu 1280 }\n\
       <span class="k">:local</span> pk (\<span class="v">$v</span>-&gt;\&quot;psk\&quot;)\n\
       <span class="k">:if</span> ([<span class="k">:typeof</span> \<span class="v">$pk</span>] = \&quot;nothing\&quot;) <span class="p">do</span>={ <span class="k">:set</span> pk \&quot;\&quot; }\n\
-      <span class="k">:set</span> body (\<span class="v">$body</span> . \&quot;<span class="k">:set</span> (\\\<span class="v">$WGProfiles</span>-&gt;\\\&quot;\&quot; . \<span class="v">$k</span> . \&quot;\\\&quot;) {\\\&quot;priv\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;priv\&quot;) . \&quot;\\\&quot;;\\\&quot;pub\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;pub\&quot;) . \&quot;\\\&quot;;\\\&quot;psk\\\&quot;=\\\&quot;\&quot; . \<span class="v">$pk</span> . \&quot;\\\&quot;;\\\&quot;addr\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;addr\&quot;) . \&quot;\\\&quot;;\\\&quot;host\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;host\&quot;) . \&quot;\\\&quot;;\\\&quot;port\\\&quot;=\&quot; . (\<span class="v">$v</span>-&gt;\&quot;port\&quot;) . \&quot;;\\\&quot;mtu\\\&quot;=\&quot; . \<span class="v">$mtu</span> . \&quot;}\\n\&quot;)\n\
+      <span class="k">:set</span> body (\<span class="v">$body</span> . \&quot;<span class="k">:set</span> (\\\<span class="v">$WGProfiles</span>-&gt;\\\&quot;\&quot; . \<span class="v">$k</span> . \&quot;\\\&quot;) {\\\&quot;priv\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;priv\&quot;) . \&quot;\\\&quot;;\\\&quot;pub\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;pub\&quot;) . \&quot;\\\&quot;;\\\&quot;psk\\\&quot;=\\\&quot;\&quot; . \<span class="v">$pk</span> . \&quot;\\\&quot;;\\\&quot;addr\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;addr\&quot;) . \&quot;\\\&quot;;\\\&quot;host\\\&quot;=\\\&quot;\&quot; . (\$\
+    v-&gt;\&quot;host\&quot;) . \&quot;\\\&quot;;\\\&quot;port\\\&quot;=\&quot; . (\<span class="v">$v</span>-&gt;\&quot;port\&quot;) . \&quot;;\\\&quot;mtu\\\&quot;=\&quot; . \<span class="v">$mtu</span> . \&quot;}\\n\&quot;)\n\
     }\n\
-    <span class="k">:local</span> head \&quot;# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One <span class="k">:set</span> line per VPN server. Copy the example line, remove the #,\\n#  give it a name and paste the values from your provider&#x27;s .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before the :)\\n#    psk  = [Peer] PresharedKey or \\\&quot;\\\&quot;  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  <span class="k">:global</span> WGPick \\\&quot;name\\\&quot;; <span class="k">/system</span> script run WG-Apply\\n# ================================================================\\n<span class="k">:global</span> WGProfiles [<span class="k">:toarray</span> \\\&quot;\\\&quot;]\\n\&quot;\n\
+    <span class="k">:local</span> head \&quot;# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One <span class="k">:set</span> line per VPN server. Copy the example line, remove the #,\\n#  give it a nam\
+    e and paste the values from your provider&#x27;s .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before th\
+    e :)\\n#    psk  = [Peer] PresharedKey or \\\&quot;\\\&quot;  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  <span class="k">:global</span> WGPick \\\&quot;name\\\&quot;; <span class="k">/system</span> script run WG-Apply\\n# ========================\
+    ========================================\\n<span class="k">:global</span> WGProfiles [<span class="k">:toarray</span> \\\&quot;\\\&quot;]\\n\&quot;\n\
     <span class="k">:local</span> ex \&quot;#<span class="k">:set</span> (\\\<span class="v">$WGProfiles</span>-&gt;\\\&quot;example\\\&quot;) {\\\&quot;priv\\\&quot;=\\\&quot;PRIVATE_KEY\\\&quot;;\\\&quot;pub\\\&quot;=\\\&quot;SERVER_PUBLIC_KEY\\\&quot;;\\\&quot;psk\\\&quot;=\\\&quot;\\\&quot;;\\\&quot;addr\\\&quot;=\\\&quot;10.2.0.2/32\\\&quot;;\\\&quot;host\\\&quot;=\\\&quot;203.0.113.10\\\&quot;;\\\&quot;port\\\&quot;=51820;\\\&quot;mtu\\\&quot;=1280}\\n\&quot;\n\
     <span class="k">:local</span> tail \&quot;\\n# Profile WG-Apply uses when no pick is given\\n<span class="k">:global</span> WGActive \\\&quot;\&quot;\n\
     <span class="k">:local</span> src (\<span class="v">$head</span> . \<span class="v">$body</span> . \<span class="v">$ex</span> . \<span class="v">$tail</span> . \<span class="v">$name</span> . \&quot;\\\&quot;\\n\&quot;)\n\
@@ -1698,7 +2544,7 @@ body {
 <span class="k">/system</span> script run FO-Boot
 <span class="k">:log</span> warning <span class="s">&quot;FO v2: install finished&quot;</span>
 <span class="k">:put</span> <span class="s">&quot;FO v2 installed. Run /system script run FO-Status to check.&quot;</span></code></pre></div></details>
-<details class="file"><summary><span class="fname">fo-wg-import.rsc</span><span class="fdesc">Saves your live VPN as a WireGuard profile. 82 lines</span></summary><div class="code"><div class="code-bar"><span>fo-wg-import.rsc</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># ================================================================</span>
+<details class="file"><summary><span class="fname">fo-wg-import.rsc</span><span class="fdesc">Saves your live VPN as a WireGuard profile. 86 lines</span></summary><div class="code"><div class="code-bar"><span>fo-wg-import.rsc</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># ================================================================</span>
 <span class="c">#  FO WG IMPORT: saves the WireGuard config that is live on the router</span>
 <span class="c">#  as a profile in WG-Profiles (other profiles are kept) and installs</span>
 <span class="c">#  the WG-Import script for later use. Works before or after v2 install.</span>
@@ -1763,9 +2609,13 @@ body {
       <span class="k">:if</span> ([<span class="k">:typeof</span> \<span class="v">$mtu</span>] = \&quot;nothing\&quot;) <span class="p">do</span>={ <span class="k">:set</span> mtu 1280 }\n\
       <span class="k">:local</span> pk (\<span class="v">$v</span>-&gt;\&quot;psk\&quot;)\n\
       <span class="k">:if</span> ([<span class="k">:typeof</span> \<span class="v">$pk</span>] = \&quot;nothing\&quot;) <span class="p">do</span>={ <span class="k">:set</span> pk \&quot;\&quot; }\n\
-      <span class="k">:set</span> body (\<span class="v">$body</span> . \&quot;<span class="k">:set</span> (\\\<span class="v">$WGProfiles</span>-&gt;\\\&quot;\&quot; . \<span class="v">$k</span> . \&quot;\\\&quot;) {\\\&quot;priv\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;priv\&quot;) . \&quot;\\\&quot;;\\\&quot;pub\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;pub\&quot;) . \&quot;\\\&quot;;\\\&quot;psk\\\&quot;=\\\&quot;\&quot; . \<span class="v">$pk</span> . \&quot;\\\&quot;;\\\&quot;addr\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;addr\&quot;) . \&quot;\\\&quot;;\\\&quot;host\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;host\&quot;) . \&quot;\\\&quot;;\\\&quot;port\\\&quot;=\&quot; . (\<span class="v">$v</span>-&gt;\&quot;port\&quot;) . \&quot;;\\\&quot;mtu\\\&quot;=\&quot; . \<span class="v">$mtu</span> . \&quot;}\\n\&quot;)\n\
+      <span class="k">:set</span> body (\<span class="v">$body</span> . \&quot;<span class="k">:set</span> (\\\<span class="v">$WGProfiles</span>-&gt;\\\&quot;\&quot; . \<span class="v">$k</span> . \&quot;\\\&quot;) {\\\&quot;priv\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;priv\&quot;) . \&quot;\\\&quot;;\\\&quot;pub\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;pub\&quot;) . \&quot;\\\&quot;;\\\&quot;psk\\\&quot;=\\\&quot;\&quot; . \<span class="v">$pk</span> . \&quot;\\\&quot;;\\\&quot;addr\\\&quot;=\\\&quot;\&quot; . (\<span class="v">$v</span>-&gt;\&quot;addr\&quot;) . \&quot;\\\&quot;;\\\&quot;host\\\&quot;=\\\&quot;\&quot; . (\$\
+    v-&gt;\&quot;host\&quot;) . \&quot;\\\&quot;;\\\&quot;port\\\&quot;=\&quot; . (\<span class="v">$v</span>-&gt;\&quot;port\&quot;) . \&quot;;\\\&quot;mtu\\\&quot;=\&quot; . \<span class="v">$mtu</span> . \&quot;}\\n\&quot;)\n\
     }\n\
-    <span class="k">:local</span> head \&quot;# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One <span class="k">:set</span> line per VPN server. Copy the example line, remove the #,\\n#  give it a name and paste the values from your provider&#x27;s .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before the :)\\n#    psk  = [Peer] PresharedKey or \\\&quot;\\\&quot;  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  <span class="k">:global</span> WGPick \\\&quot;name\\\&quot;; <span class="k">/system</span> script run WG-Apply\\n# ================================================================\\n<span class="k">:global</span> WGProfiles [<span class="k">:toarray</span> \\\&quot;\\\&quot;]\\n\&quot;\n\
+    <span class="k">:local</span> head \&quot;# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One <span class="k">:set</span> line per VPN server. Copy the example line, remove the #,\\n#  give it a nam\
+    e and paste the values from your provider&#x27;s .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before th\
+    e :)\\n#    psk  = [Peer] PresharedKey or \\\&quot;\\\&quot;  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  <span class="k">:global</span> WGPick \\\&quot;name\\\&quot;; <span class="k">/system</span> script run WG-Apply\\n# ========================\
+    ========================================\\n<span class="k">:global</span> WGProfiles [<span class="k">:toarray</span> \\\&quot;\\\&quot;]\\n\&quot;\n\
     <span class="k">:local</span> ex \&quot;#<span class="k">:set</span> (\\\<span class="v">$WGProfiles</span>-&gt;\\\&quot;example\\\&quot;) {\\\&quot;priv\\\&quot;=\\\&quot;PRIVATE_KEY\\\&quot;;\\\&quot;pub\\\&quot;=\\\&quot;SERVER_PUBLIC_KEY\\\&quot;;\\\&quot;psk\\\&quot;=\\\&quot;\\\&quot;;\\\&quot;addr\\\&quot;=\\\&quot;10.2.0.2/32\\\&quot;;\\\&quot;host\\\&quot;=\\\&quot;203.0.113.10\\\&quot;;\\\&quot;port\\\&quot;=51820;\\\&quot;mtu\\\&quot;=1280}\\n\&quot;\n\
     <span class="k">:local</span> tail \&quot;\\n# Profile WG-Apply uses when no pick is given\\n<span class="k">:global</span> WGActive \\\&quot;\&quot;\n\
     <span class="k">:local</span> src (\<span class="v">$head</span> . \<span class="v">$body</span> . \<span class="v">$ex</span> . \<span class="v">$tail</span> . \<span class="v">$name</span> . \&quot;\\\&quot;\\n\&quot;)\n\
