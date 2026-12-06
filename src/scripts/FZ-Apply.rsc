@@ -155,7 +155,9 @@
   :log warning "FZ-Apply: no LAN interface list, so MAC Winbox / neighbour discovery were not limited. Limit them by hand"
 }
 
-# 5. Speed: one parent queue for all guests; hotspot adds one child per device
+# 5. Speed: one parent queue for all guests; hotspot adds one child per device.
+#    The hotspot's own catch-all queue (install-hotspot-queue) stays off below,
+#    because it would match first and bypass these limits.
 /queue simple remove [find name="FZ-Guests"]
 :local q "/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M comment=\"FZ\""
 :local q1 [:pick [/queue simple find dynamic=no] 0]
@@ -173,7 +175,8 @@ $run $q
   rate-limit=($FZSpeedUp . "/" . $FZSpeedDown) parent-queue=FZ-Guests
 :if ([:len [/ip hotspot profile find name="FZ"]] = 0) do={ /ip hotspot profile add name=FZ }
 /ip hotspot profile set [find name="FZ"] hotspot-address=$FZGateway dns-name="" html-directory=$dir \
-  login-by=$by mac-auth-mode=mac-as-username-and-password http-cookie-lifetime=1d use-radius=no
+  login-by=$by mac-auth-mode=mac-as-username-and-password http-cookie-lifetime=1d use-radius=no \
+  install-hotspot-queue=no
 :if ([:len [/ip hotspot find name="FZ"]] = 0) do={
   /ip hotspot add name=FZ interface=fz-bridge profile=FZ address-pool=none addresses-per-mac=1 idle-timeout=5m disabled=no
 } else={

@@ -1642,7 +1642,9 @@ body {
   <span class="k">:log</span> warning <span class="s">&quot;FZ-Apply: no LAN interface list, so MAC Winbox / neighbour discovery were not limited. Limit them by hand&quot;</span>
 }
 
-<span class="c"># 5. Speed: one parent queue for all guests; hotspot adds one child per device</span>
+<span class="c"># 5. Speed: one parent queue for all guests; hotspot adds one child per device.</span>
+<span class="c">#    The hotspot&#x27;s own catch-all queue (install-hotspot-queue) stays off below,</span>
+<span class="c">#    because it would match first and bypass these limits.</span>
 <span class="k">/queue</span> simple remove [find <span class="p">name</span>=<span class="s">&quot;FZ-Guests&quot;</span>]
 <span class="k">:local</span> q <span class="s">&quot;/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M comment=\&quot;FZ\&quot;&quot;</span>
 <span class="k">:local</span> q1 [<span class="k">:pick</span> [<span class="k">/queue</span> simple find <span class="p">dynamic</span>=no] 0]
@@ -1660,7 +1662,8 @@ body {
   <span class="p">rate-limit</span>=(<span class="v">$FZSpeedUp</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZSpeedDown</span>) <span class="p">parent-queue</span>=FZ-Guests
 <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> hotspot profile find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>]] = 0) <span class="p">do</span>={ <span class="k">/ip</span> hotspot profile add <span class="p">name</span>=FZ }
 <span class="k">/ip</span> hotspot profile set [find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>] <span class="p">hotspot-address</span>=<span class="v">$FZGateway</span> <span class="p">dns-name</span>=<span class="s">&quot;&quot;</span> <span class="p">html-directory</span>=<span class="v">$dir</span> \
-  <span class="p">login-by</span>=<span class="v">$by</span> <span class="p">mac-auth-mode</span>=mac-as-username-and-password <span class="p">http-cookie-lifetime</span>=1d <span class="p">use-radius</span>=no
+  <span class="p">login-by</span>=<span class="v">$by</span> <span class="p">mac-auth-mode</span>=mac-as-username-and-password <span class="p">http-cookie-lifetime</span>=1d <span class="p">use-radius</span>=no \
+  <span class="p">install-hotspot-queue</span>=no
 <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> hotspot find <span class="p">name</span>=<span class="s">&quot;FZ&quot;</span>]] = 0) <span class="p">do</span>={
   <span class="k">/ip</span> hotspot add <span class="p">name</span>=FZ <span class="p">interface</span>=fz-bridge <span class="p">profile</span>=FZ <span class="p">address-pool</span>=none <span class="p">addresses-per-mac</span>=1 <span class="p">idle-timeout</span>=5m <span class="p">disabled</span>=no
 } <span class="p">else</span>={
