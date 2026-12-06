@@ -371,6 +371,7 @@ Every device is a Hotspot user named after its **MAC address** (the IP address i
 - Guests can't reach your LAN, your VPN networks, or the admin pages of the Starlink dish or the MTN router (all private and CGNAT ranges are blocked).
 - Guests can't see each other: client isolation is on for each radio, and a bridge filter blocks guest-to-guest traffic across radios.
 - Your own devices stay fast: all guests together are capped at `FZTotalDown` / `FZTotalUp`.
+- Guest queues use fq-codel, so pages and calls stay responsive even while a guest is using their full speed.
 
 ### Install
 
@@ -468,7 +469,7 @@ The page sources are in `src/portal/` in the repository. `FZ-Page` writes them i
 - **Network:** bridge `fz-bridge`, WiFi interfaces `fz-<radio>`, address/pool/DHCP `fz-pool` / `fz-dhcp`, bridge filter `FZ`
 - **Hotspot:** server and profile `FZ`, user profile `FZ-Free`, users with comment `FZ-Auto`, pages in `fz/`
 - **Firewall:** filter `FZ-In`, `FZ-Fwd`, `FZ-Hold`; mangle `FZ-VPN`, `FZ-MSS`; NAT `FZ-VPN-NAT`; address lists `FZ-Net`, `FZ-Block`; IPv6 filter `FZ-In`
-- **Queue:** `FZ-Guests` (parent of one queue per device)
+- **Queue:** `FZ-Guests` (parent of one queue per device), queue type `FZ-fq` (fq-codel)
 - **VPN (own mode):** interface `FZWGIf`, routing table `FZ-VPN`, route `FZ-VPN-Default`
 
 ---
@@ -1233,8 +1234,10 @@ Policies: `read, write, policy, test, sensitive`
 # 5. Speed: one parent queue for all guests; hotspot adds one child per device.
 #    The hotspot's own catch-all queue (install-hotspot-queue) stays off below,
 #    because it would match first and bypass these limits.
+#    fq-codel keeps delay low when a guest fills their limit (fair per flow).
+:if ([:len [/queue type find name="FZ-fq"]] = 0) do={ /queue type add name=FZ-fq kind=fq-codel }
 /queue simple remove [find name="FZ-Guests"]
-:local q "/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M comment=\"FZ\""
+:local q "/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M queue=FZ-fq/FZ-fq comment=\"FZ\""
 :local q1 [:pick [/queue simple find dynamic=no] 0]
 :if ([:typeof $q1] = "id") do={ :set q ($q . " place-before=" . $q1) }
 $run $q
@@ -1247,7 +1250,7 @@ $run $q
 :if ([:len [/ip hotspot user profile find name="FZ-Free"]] = 0) do={ /ip hotspot user profile add name=FZ-Free }
 /ip hotspot user profile set [find name="FZ-Free"] shared-users=1 idle-timeout=$FZIdle keepalive-timeout=2m \
   status-autorefresh=1m add-mac-cookie=yes mac-cookie-timeout=1d transparent-proxy=no \
-  rate-limit=($FZSpeedUp . "/" . $FZSpeedDown) parent-queue=FZ-Guests
+  rate-limit=($FZSpeedUp . "/" . $FZSpeedDown) parent-queue=FZ-Guests queue-type=FZ-fq
 :if ([:len [/ip hotspot profile find name="FZ"]] = 0) do={ /ip hotspot profile add name=FZ }
 /ip hotspot profile set [find name="FZ"] hotspot-address=$FZGateway dns-name="" html-directory=$dir \
   login-by=$by mac-auth-mode=mac-as-username-and-password http-cookie-lifetime=1d use-radius=no \

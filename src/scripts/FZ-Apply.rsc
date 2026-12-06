@@ -158,8 +158,10 @@
 # 5. Speed: one parent queue for all guests; hotspot adds one child per device.
 #    The hotspot's own catch-all queue (install-hotspot-queue) stays off below,
 #    because it would match first and bypass these limits.
+#    fq-codel keeps delay low when a guest fills their limit (fair per flow).
+:if ([:len [/queue type find name="FZ-fq"]] = 0) do={ /queue type add name=FZ-fq kind=fq-codel }
 /queue simple remove [find name="FZ-Guests"]
-:local q "/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M comment=\"FZ\""
+:local q "/queue simple add name=FZ-Guests target=fz-bridge max-limit=1M/1M queue=FZ-fq/FZ-fq comment=\"FZ\""
 :local q1 [:pick [/queue simple find dynamic=no] 0]
 :if ([:typeof $q1] = "id") do={ :set q ($q . " place-before=" . $q1) }
 $run $q
@@ -172,7 +174,7 @@ $run $q
 :if ([:len [/ip hotspot user profile find name="FZ-Free"]] = 0) do={ /ip hotspot user profile add name=FZ-Free }
 /ip hotspot user profile set [find name="FZ-Free"] shared-users=1 idle-timeout=$FZIdle keepalive-timeout=2m \
   status-autorefresh=1m add-mac-cookie=yes mac-cookie-timeout=1d transparent-proxy=no \
-  rate-limit=($FZSpeedUp . "/" . $FZSpeedDown) parent-queue=FZ-Guests
+  rate-limit=($FZSpeedUp . "/" . $FZSpeedDown) parent-queue=FZ-Guests queue-type=FZ-fq
 :if ([:len [/ip hotspot profile find name="FZ"]] = 0) do={ /ip hotspot profile add name=FZ }
 /ip hotspot profile set [find name="FZ"] hotspot-address=$FZGateway dns-name="" html-directory=$dir \
   login-by=$by mac-auth-mode=mac-as-username-and-password http-cookie-lifetime=1d use-radius=no \
