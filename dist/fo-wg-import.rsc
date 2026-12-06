@@ -63,9 +63,13 @@
       :if ([:typeof \$mtu] = \"nothing\") do={ :set mtu 1280 }\n\
       :local pk (\$v->\"psk\")\n\
       :if ([:typeof \$pk] = \"nothing\") do={ :set pk \"\" }\n\
-      :set body (\$body . \":set (\\\$WGProfiles->\\\"\" . \$k . \"\\\") {\\\"priv\\\"=\\\"\" . (\$v->\"priv\") . \"\\\";\\\"pub\\\"=\\\"\" . (\$v->\"pub\") . \"\\\";\\\"psk\\\"=\\\"\" . \$pk . \"\\\";\\\"addr\\\"=\\\"\" . (\$v->\"addr\") . \"\\\";\\\"host\\\"=\\\"\" . (\$v->\"host\") . \"\\\";\\\"port\\\"=\" . (\$v->\"port\") . \";\\\"mtu\\\"=\" . \$mtu . \"}\\n\")\n\
+      :set body (\$body . \":set (\\\$WGProfiles->\\\"\" . \$k . \"\\\") {\\\"priv\\\"=\\\"\" . (\$v->\"priv\") . \"\\\";\\\"pub\\\"=\\\"\" . (\$v->\"pub\") . \"\\\";\\\"psk\\\"=\\\"\" . \$pk . \"\\\";\\\"addr\\\"=\\\"\" . (\$v->\"addr\") . \"\\\";\\\"host\\\"=\\\"\" . (\$\
+    v->\"host\") . \"\\\";\\\"port\\\"=\" . (\$v->\"port\") . \";\\\"mtu\\\"=\" . \$mtu . \"}\\n\")\n\
     }\n\
-    :local head \"# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One :set line per VPN server. Copy the example line, remove the #,\\n#  give it a name and paste the values from your provider's .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before the :)\\n#    psk  = [Peer] PresharedKey or \\\"\\\"  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  :global WGPick \\\"name\\\"; /system script run WG-Apply\\n# ================================================================\\n:global WGProfiles [:toarray \\\"\\\"]\\n\"\n\
+    :local head \"# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One :set line per VPN server. Copy the example line, remove the #,\\n#  give it a nam\
+    e and paste the values from your provider's .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before th\
+    e :)\\n#    psk  = [Peer] PresharedKey or \\\"\\\"  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  :global WGPick \\\"name\\\"; /system script run WG-Apply\\n# ========================\
+    ========================================\\n:global WGProfiles [:toarray \\\"\\\"]\\n\"\n\
     :local ex \"#:set (\\\$WGProfiles->\\\"example\\\") {\\\"priv\\\"=\\\"PRIVATE_KEY\\\";\\\"pub\\\"=\\\"SERVER_PUBLIC_KEY\\\";\\\"psk\\\"=\\\"\\\";\\\"addr\\\"=\\\"10.2.0.2/32\\\";\\\"host\\\"=\\\"203.0.113.10\\\";\\\"port\\\"=51820;\\\"mtu\\\"=1280}\\n\"\n\
     :local tail \"\\n# Profile WG-Apply uses when no pick is given\\n:global WGActive \\\"\"\n\
     :local src (\$head . \$body . \$ex . \$tail . \$name . \"\\\"\\n\")\n\

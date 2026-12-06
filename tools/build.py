@@ -8,6 +8,7 @@ import pathlib, re
 TOOLS = pathlib.Path(__file__).resolve().parent
 REPO = TOOLS.parent
 SRC = REPO / "src" / "scripts"
+PORTAL = REPO / "src" / "portal"
 OUT = REPO / "dist"
 DOCS = REPO / "docs"
 
@@ -24,12 +25,50 @@ SCRIPTS = [
     ("WG-Import",     "WG-Import.rsc",     "read,write,policy,test,sensitive", False),
 ]
 
+# Free WiFi (freemium) add-on, installed by dist/fz-install.rsc
+FZ_SCRIPTS = [
+    ("FZ-Apply",  "FZ-Apply.rsc",  "read,write,policy,test,sensitive", False),
+    ("FZ-Tick",   "FZ-Tick.rsc",   "read,write,policy,test", True),   # runs every 1s: keep it lean
+    ("FZ-Mode",   "FZ-Mode.rsc",   "read,write,policy,test", True),
+    ("FZ-Page",   "FZ-Page.rsc",   "read,write,policy,test", True),
+    ("FZ-Reset",  "FZ-Reset.rsc",  "read,write,policy,test", False),
+    ("FZ-Toggle", "FZ-Toggle.rsc", "read,write,policy,test", False),
+    ("FZ-Status", "FZ-Status.rsc", "read,write,policy,test", False),
+]
+FZ_SETTINGS_POLICY = "read,write,policy,test"
+
+# Tokens a portal page may use, and the FZ-Page local variable each becomes
+PAGE_TOKENS = {"brand", "state", "login", "hours", "reset"}
+# RouterOS has trouble with file contents over 4 KB, so every page stays below
+PAGE_LIMIT = 4000
+
+
+def page(name):
+    """A portal page from src/portal as a RouterOS string expression."""
+    text = (PORTAL / name).read_text()
+    text = text.replace("@@style@@", (PORTAL / "style.inc").read_text().rstrip("\n"))
+    parts = re.split(r"@@(\w+)@@", text)
+    # size check with long sample values for the tokens
+    sample = "".join(p if i % 2 == 0 else "x" * 40 for i, p in enumerate(parts))
+    if len(sample.encode()) > PAGE_LIMIT:
+        raise SystemExit(f"src/portal/{name} is {len(sample.encode())} bytes; keep it under {PAGE_LIMIT}")
+    out = []
+    for i, p in enumerate(parts):
+        if i % 2:
+            if p not in PAGE_TOKENS:
+                raise SystemExit(f"src/portal/{name}: unknown token @@{p}@@")
+            out.append("$" + p)
+        elif p:
+            out.append('"' + esc(p) + '"')
+    return "(" + " . ".join(out) + ")"
+
 
 def resolve(fname):
     """Source text with the shared WG-Profiles template strings filled in."""
     text = (SRC / fname).read_text()
     for key, val in (("WG_HEAD", WG_HEAD), ("WG_EXAMPLE", WG_EXAMPLE), ("WG_TAIL", WG_TAIL)):
         text = text.replace("{{%s}}" % key, '"' + esc(val) + '"')
+    text = re.sub(r"\{\{PAGE:([\w.]+)\}\}", lambda m: page(m.group(1)), text)
     return text
 
 
@@ -49,13 +88,21 @@ def esc(s):
              .replace("?", "\\?").replace("\t", "    ").replace("\n", "\\n"))
 
 
-def literal(s):
-    """RouterOS string literal, wrapped like /export does (backslash-newline)."""
-    parts = s.split("\n")
-    chunks = [esc(p + "\n") for p in parts[:-1]]
-    if parts[-1]:
-        chunks.append(esc(parts[-1]))
-    return '"' + "\\\n    ".join(chunks) + '"'
+def literal(s, width=200):
+    """RouterOS string literal, wrapped like /export does (backslash-newline).
+    Long lines are split too, so no line of an .rsc file gets very long."""
+    pieces = []
+    for line in s.splitlines(keepends=True):
+        while len(line) > width:
+            # never start a continuation with a space: RouterOS may drop it
+            cut = width
+            while cut > 1 and line[cut] in " \t":
+                cut -= 1
+            pieces.append(line[:cut])
+            line = line[cut:]
+        if line:
+            pieces.append(line)
+    return '"' + "\\\n    ".join(esc(p) for p in pieces) + '"'
 
 
 WG_HEAD = """# ================================================================
@@ -143,10 +190,41 @@ def build():
     return "\n".join(o) + "\n"
 
 
+def build_fz():
+    o = []
+    w = o.append
+    w("# ================================================================")
+    w("#  FZ v1 INSTALLER: free WiFi (freemium) add-on for FO v2")
+    w("#  Needs the FO v2 failover (fo-install-v2.rsc) installed first.")
+    w("#  Import:  /import file-name=fz-install.rsc")
+    w("#  Safe to re-import: your FreeWiFi-Settings are kept.")
+    w("# ================================================================")
+    w(':if ([:len [/system script find name="FO-Apply"]] = 0) do={ :error "Install the FO v2 failover (fo-install-v2.rsc) first" }')
+    w(':log warning "FZ v1: install started"')
+    w("")
+    w("# 1. Program scripts (always replaced with this version)")
+    for name, fname, pol, strip in FZ_SCRIPTS:
+        w(f'/system script remove [find name="{name}"]')
+        w(f'/system script add name="{name}" policy={pol} dont-require-permissions=no source={literal(load(fname, strip))}')
+    w("")
+    w("# 2. Settings: kept if present")
+    w(':if ([:len [/system script find name="FreeWiFi-Settings"]] = 0) do={')
+    w(f'  /system script add name="FreeWiFi-Settings" policy={FZ_SETTINGS_POLICY} source={literal(load("FreeWiFi-Settings.rsc", False))}')
+    w("}")
+    w("")
+    w("# 3. Build the free WiFi")
+    w("/system script run FZ-Apply")
+    w(':log warning "FZ v1: install finished"')
+    w(':put "Free WiFi installed. Run /system script run FZ-Status to check."')
+    return "\n".join(o) + "\n"
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     (OUT / "fo-install-v2.rsc").write_text(build())
     (OUT / "fo-cleanup-v1.rsc").write_text((REPO / "src" / "fo-cleanup-v1.rsc").read_text())
+    (OUT / "fz-install.rsc").write_text(build_fz())
+    (OUT / "fz-remove.rsc").write_text((REPO / "src" / "fz-remove.rsc").read_text())
     wgi = [
         "# ================================================================",
         "#  FO WG IMPORT: saves the WireGuard config that is live on the router",
@@ -162,9 +240,10 @@ if __name__ == "__main__":
     ]
     (OUT / "fo-wg-import.rsc").write_text("\n".join(wgi) + "\n")
     # manual
-    pols = {"Starlink-Settings": "read,write,policy,test"}
-    pols.update({n: p for n, _, p, _ in SCRIPTS})
-    files = [("Starlink-Settings", "Starlink-Settings.rsc")] + [(n, f) for n, f, _, _ in SCRIPTS]
+    pols = {"Starlink-Settings": "read,write,policy,test", "FreeWiFi-Settings": FZ_SETTINGS_POLICY}
+    pols.update({n: p for n, _, p, _ in SCRIPTS + FZ_SCRIPTS})
+    files = ([("Starlink-Settings", "Starlink-Settings.rsc")] + [(n, f) for n, f, _, _ in SCRIPTS]
+             + [("FreeWiFi-Settings", "FreeWiFi-Settings.rsc")] + [(n, f) for n, f, _, _ in FZ_SCRIPTS])
     app = []
     for i, (n, f) in enumerate(files, 1):
         app.append(f"### A.{i} {n}\n\nPolicies: `{pols[n].replace(',', ', ')}`\n\n```routeros\n{resolve(f).rstrip()}\n```\n")

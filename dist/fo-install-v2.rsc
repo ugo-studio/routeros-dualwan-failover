@@ -100,7 +100,8 @@
     # 4. Sensor. Netwatch pulls the Starlink route itself the moment a burst fails.\n\
     /tool netwatch remove [find comment=\"FO-Probe\"]\n\
     :local down (\":if ([/interface get [find name=\\\"\" . \$FOMTNPort . \"\\\"] running]) do={ /ip route disable [find comment=\\\"FO-Starlink-Main\\\"] }\")\n\
-    /tool netwatch add host=\$FOMonitorHost type=icmp interval=\$FOProbeInterval timeout=\$FOProbeTimeout packet-count=\$FOProbeCount packet-interval=\$FOProbeSpacing thr-loss-percent=\$FOProbeLoss thr-avg=\$FOProbeMaxAvg early-failure-detection=yes startup-delay=30s up-script=\"\" down-script=\$down comment=\"FO-Probe\"\n\
+    /tool netwatch add host=\$FOMonitorHost type=icmp interval=\$FOProbeInterval timeout=\$FOProbeTimeout packet-count=\$FOProbeCount packet-interval=\$FOProbeSpacing thr-loss-percent=\$FOProbeLoss thr-avg=\$FOP\
+    robeMaxAvg early-failure-detection=yes startup-delay=30s up-script=\"\" down-script=\$down comment=\"FO-Probe\"\n\
     \n\
     # 5. VPN plumbing\n\
     :local wg \$FOWGIf\n\
@@ -129,9 +130,11 @@
     /ip firewall mangle remove [find comment=\"FO-VPN-Shield\"]\n\
     :local hs false\n\
     :if (\$FOHotspot = \"yes\") do={ :set hs true }\n\
-    :if (\$FOHotspot = \"auto\" && [:len [/ip hotspot find]] > 0) do={ :set hs true }\n\
+    # (the free WiFi hotspot \"FZ\" is on its own network and does not count)\n\
+    :if (\$FOHotspot = \"auto\" && [:len [/ip hotspot find where name!=\"FZ\"]] > 0) do={ :set hs true }\n\
     :if (\$hs) do={\n\
-      /ip firewall mangle add chain=prerouting src-address-list=FO-Local dst-address-list=!FO-Local hotspot=auth action=mark-routing new-routing-mark=VPN passthrough=yes disabled=yes comment=\"FO-VPN-Shield\"\n\
+      /ip firewall mangle add chain=prerouting src-address-list=FO-Local dst-address-list=!FO-Local hotspot=auth action=mark-routing new-routing-mark=VPN passthrough=yes disabled=yes comment=\"FO-VPN-Shiel\
+    d\"\n\
     } else={\n\
       /ip firewall mangle add chain=prerouting src-address-list=FO-Local dst-address-list=!FO-Local action=mark-routing new-routing-mark=VPN passthrough=yes disabled=yes comment=\"FO-VPN-Shield\"\n\
     }\n\
@@ -293,7 +296,8 @@
     :if ([:len [/interface wireguard find name=\$wg]] = 0) do={ /interface wireguard add name=\$wg }\n\
     /interface wireguard set [find name=\$wg] private-key=(\$p->\"priv\") mtu=\$mtu\n\
     /interface wireguard peers remove [find interface=\$wg]\n\
-    /interface wireguard peers add interface=\$wg public-key=(\$p->\"pub\") endpoint-address=(\$p->\"host\") endpoint-port=(\$p->\"port\") allowed-address=0.0.0.0/0 persistent-keepalive=25s comment=(\"FO-WG \" . \$name)\n\
+    /interface wireguard peers add interface=\$wg public-key=(\$p->\"pub\") endpoint-address=(\$p->\"host\") endpoint-port=(\$p->\"port\") allowed-address=0.0.0.0/0 persistent-keepalive=25s comment=(\"FO-WG \" . \$nam\
+    e)\n\
     :if (\$psk != \"\") do={ /interface wireguard peers set [find interface=\$wg] preshared-key=\$psk }\n\
     \n\
     # Exactly one address on the tunnel (stale /32s break return traffic)\n\
@@ -372,9 +376,13 @@
       :if ([:typeof \$mtu] = \"nothing\") do={ :set mtu 1280 }\n\
       :local pk (\$v->\"psk\")\n\
       :if ([:typeof \$pk] = \"nothing\") do={ :set pk \"\" }\n\
-      :set body (\$body . \":set (\\\$WGProfiles->\\\"\" . \$k . \"\\\") {\\\"priv\\\"=\\\"\" . (\$v->\"priv\") . \"\\\";\\\"pub\\\"=\\\"\" . (\$v->\"pub\") . \"\\\";\\\"psk\\\"=\\\"\" . \$pk . \"\\\";\\\"addr\\\"=\\\"\" . (\$v->\"addr\") . \"\\\";\\\"host\\\"=\\\"\" . (\$v->\"host\") . \"\\\";\\\"port\\\"=\" . (\$v->\"port\") . \";\\\"mtu\\\"=\" . \$mtu . \"}\\n\")\n\
+      :set body (\$body . \":set (\\\$WGProfiles->\\\"\" . \$k . \"\\\") {\\\"priv\\\"=\\\"\" . (\$v->\"priv\") . \"\\\";\\\"pub\\\"=\\\"\" . (\$v->\"pub\") . \"\\\";\\\"psk\\\"=\\\"\" . \$pk . \"\\\";\\\"addr\\\"=\\\"\" . (\$v->\"addr\") . \"\\\";\\\"host\\\"=\\\"\" . (\$\
+    v->\"host\") . \"\\\";\\\"port\\\"=\" . (\$v->\"port\") . \";\\\"mtu\\\"=\" . \$mtu . \"}\\n\")\n\
     }\n\
-    :local head \"# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One :set line per VPN server. Copy the example line, remove the #,\\n#  give it a name and paste the values from your provider's .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before the :)\\n#    psk  = [Peer] PresharedKey or \\\"\\\"  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  :global WGPick \\\"name\\\"; /system script run WG-Apply\\n# ================================================================\\n:global WGProfiles [:toarray \\\"\\\"]\\n\"\n\
+    :local head \"# ================================================================\\n#  WIREGUARD PROFILES (FO v2)\\n#  One :set line per VPN server. Copy the example line, remove the #,\\n#  give it a nam\
+    e and paste the values from your provider's .conf:\\n#    priv = [Interface] PrivateKey     addr = [Interface] Address (IPv4 only)\\n#    pub  = [Peer] PublicKey           host = Endpoint IP (before th\
+    e :)\\n#    psk  = [Peer] PresharedKey or \\\"\\\"  port = Endpoint port (after the :)\\n#    mtu  = 1280\\n#  Switch server:  :global WGPick \\\"name\\\"; /system script run WG-Apply\\n# ========================\
+    ========================================\\n:global WGProfiles [:toarray \\\"\\\"]\\n\"\n\
     :local ex \"#:set (\\\$WGProfiles->\\\"example\\\") {\\\"priv\\\"=\\\"PRIVATE_KEY\\\";\\\"pub\\\"=\\\"SERVER_PUBLIC_KEY\\\";\\\"psk\\\"=\\\"\\\";\\\"addr\\\"=\\\"10.2.0.2/32\\\";\\\"host\\\"=\\\"203.0.113.10\\\";\\\"port\\\"=51820;\\\"mtu\\\"=1280}\\n\"\n\
     :local tail \"\\n# Profile WG-Apply uses when no pick is given\\n:global WGActive \\\"\"\n\
     :local src (\$head . \$body . \$ex . \$tail . \$name . \"\\\"\\n\")\n\

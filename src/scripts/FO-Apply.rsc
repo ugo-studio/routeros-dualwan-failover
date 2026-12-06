@@ -63,7 +63,8 @@
 /ip firewall mangle remove [find comment="FO-VPN-Shield"]
 :local hs false
 :if ($FOHotspot = "yes") do={ :set hs true }
-:if ($FOHotspot = "auto" && [:len [/ip hotspot find]] > 0) do={ :set hs true }
+# (the free WiFi hotspot "FZ" is on its own network and does not count)
+:if ($FOHotspot = "auto" && [:len [/ip hotspot find where name!="FZ"]] > 0) do={ :set hs true }
 :if ($hs) do={
   /ip firewall mangle add chain=prerouting src-address-list=FO-Local dst-address-list=!FO-Local hotspot=auth \
     action=mark-routing new-routing-mark=VPN passthrough=yes disabled=yes comment="FO-VPN-Shield"

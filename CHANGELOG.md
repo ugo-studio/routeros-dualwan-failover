@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0 (2026-12-06)
+
+- New optional free WiFi (freemium) add-on: `fz-install.rsc` / `fz-remove.rsc`
+  - Guest WiFi on its own bridge and subnet, Hotspot with users per MAC address
+  - Daily allowance per device (time, data, speed) plus a total cap for all guests, renewed at `FZResetTime`
+  - `auto` (MAC login, page only at a limit) or `click` ("Connect free") login
+  - Opening hours, on/off (`FZ-Toggle`), status (`FZ-Status`)
+  - Backup policy `never` / `short` / `always` with `FZGraceSec` and separate backup limits
+  - Guest VPN `off` / `shield` / `lan` / `own`
+  - Guests limited to DHCP, DNS and the login page; LAN, private ranges, guest-to-guest traffic, MAC Winbox and neighbour discovery blocked
+- `FO-Apply`: the free WiFi hotspot no longer counts as a LAN captive portal for the shield rule
+- Build: long lines in the installers are wrapped
+
 ## 2.0.0 (2026-11-14)
 
 - Sub-second failover: Netwatch ICMP burst probe disables the primary route directly

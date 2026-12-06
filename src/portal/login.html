@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html><head>
+@@style@@
+</head><body><main>
+<h1><b>&#9679;</b> @@brand@@</h1>
+<p id="m">Connecting&hellip;</p>
+<form name="f" action="$(link-login-only)" method="post">
+<input type="hidden" name="username" value="$(mac)">
+<input type="hidden" name="password" value="$(mac)">
+<input type="hidden" name="dst" value="$(link-orig)">
+<input type="hidden" name="popup" value="false">
+<button id="b" hidden>Connect free</button>
+</form>
+<small id="n"></small>
+</main>
+<script>
+var st="@@state@@",lm="@@login@@",hrs="@@hours@@",rst="@@reset@@",e="$(error)";
+var m=document.getElementById("m"),b=document.getElementById("b"),n=document.getElementById("n");
+function say(a,c){m.textContent=a;n.textContent=c||""}
+function tries(k){try{if(k!=null)sessionStorage.fz=k;return +(sessionStorage.fz||0)}catch(x){return 9}}
+var lim={FZ_TIME:"You have used today's free time.",FZ_DATA:"You have used today's free data."};
+if(st=="closed")say("Free WiFi is closed right now.","Open daily "+hrs+".");
+else if(st=="offline")say("Free WiFi is taking a short break.","Please try again in a few minutes.");
+else if(st=="off")say("Free WiFi is not available right now.");
+else if(lim[e])say(lim[e],"Your free allowance renews at "+rst+".");
+else if(e=="FZ_BUSY")say("This device is already connected.");
+else if(e&&tries()<3){tries(tries()+1);say("Connecting…");setTimeout(function(){document.f.submit()},2500)}
+else if(e){say("We could not connect you.","Tap to try again.");b.hidden=false;tries(0)}
+else if(lm=="auto")document.f.submit();
+else{say("Free internet. No sign-up needed.");b.hidden=false}
+</script>
+</body></html>
