@@ -3,7 +3,9 @@
 #   closed  = outside opening hours (WiFi up, page says when it opens)
 #   open    = normal free allowance
 #   backup  = backup link with the backup limits
-#   offline = primary link down too long (page says "short break")
+#   offline = primary link down too long, or the backup data cap is used up
+#             (page says "short break")
+#   full    = the guests' daily data cap on the primary link is used up
 :global FZMode; :global FZNext; :global FZBusy; :global FZDriver
 :global FZDailyMB; :global FZBackupMB; :global FZSpeedDown; :global FZSpeedUp; :global FZTotalDown; :global FZTotalUp
 :global FZBackupDown; :global FZBackupUp; :global FZBackupTotalDown; :global FZBackupTotalUp

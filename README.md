@@ -70,6 +70,7 @@ An optional guest WiFi for reselling. Freemium comes first; paid plans can be ad
 ```
 
 - Each device is tracked by its MAC address, with a daily allowance of time, data and speed. A total cap for all guests keeps your own devices fast.
+- A daily data cap for all guests together on each link: MTN 1 GB by default (you pay per GB), Starlink uncapped by default.
 - `auto` login (online at once; the page shows only when a limit is hit) or `click` login ("Connect free" button).
 - Opening hours (`"06:00-23:00"`), on/off with `FZ-Toggle`.
 - When Starlink drops, guests can be kept on Starlink only (`never`), ride MTN for short drops only (`short`), or stay on MTN with lower limits (`always`).

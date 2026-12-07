@@ -4,7 +4,7 @@
 :global FZEnabled; :global FZHours; :global FZBrand; :global FZSSID; :global FZWiFiPass; :global FZRadios
 :global FZLogin; :global FZDailyTime; :global FZDailyMB; :global FZSpeedDown; :global FZSpeedUp
 :global FZTotalDown; :global FZTotalUp; :global FZResetTime; :global FZIdle; :global FZBackup; :global FZGraceSec
-:global FZBackupMB; :global FZBackupDown; :global FZBackupUp; :global FZBackupTotalDown; :global FZBackupTotalUp
+:global FZPoolMB; :global FZBackupPoolMB; :global FZBackupMB; :global FZBackupDown; :global FZBackupUp; :global FZBackupTotalDown; :global FZBackupTotalUp
 :global FZVPN; :global FZWGProfile; :global FZWGIf; :global FZGateway; :global FZNetwork; :global FZPool; :global FZLease
 :global FOWGIf; :global FOMSS
 :global FZDriver; :global FZMode; :global FZBusy; :global FZDown; :global FZAddUser
@@ -20,6 +20,7 @@
     :if ([:typeof [:find $v $c]] = "num") do={ :error ("FZ-Apply: remove the character " . $c . " from \"" . $v . "\"") }
   }
 }
+:if ([:typeof [:tonum $FZPoolMB]] != "num" || [:typeof [:tonum $FZBackupPoolMB]] != "num") do={ :error "FZ-Apply: FZPoolMB and FZBackupPoolMB must be numbers (0 = no cap)" }
 :if ($FZWiFiPass != "" && [:len $FZWiFiPass] < 8) do={ :error "FZ-Apply: FZWiFiPass needs 8 or more characters (or \"\" for open WiFi)" }
 :if ($FZHours != "always") do={
   :local d [:find $FZHours "-"]
@@ -193,6 +194,14 @@ $run $q
 # Existing guests get the new limits at their next login
 /ip hotspot user set [find comment="FZ-Auto"] limit-uptime=$FZDailyTime limit-bytes-total=([:tonum $FZDailyMB] * 1048576)
 
+# Counters for the guests' daily data caps (kept, so the counts carry on)
+:if ([:len [/ip firewall mangle find comment="FZ-Count-Up"]] = 0) do={
+  /ip firewall mangle add chain=forward in-interface=fz-bridge action=passthrough comment="FZ-Count-Up"
+}
+:if ([:len [/ip firewall mangle find comment="FZ-Count-Down"]] = 0) do={
+  /ip firewall mangle add chain=forward out-interface=fz-bridge action=passthrough comment="FZ-Count-Down"
+}
+
 # 7. Guest VPN
 /ip firewall mangle remove [find comment="FZ-VPN"]
 /ip firewall mangle remove [find comment="FZ-MSS"]
@@ -256,4 +265,4 @@ $run $q
 :set FZMode "apply"
 :set FZBusy false
 /system scheduler enable [find name="FZ-Tick"]
-:log warning ("FZ-Apply: done. enabled=" . $FZEnabled . " hours=" . $FZHours . " login=" . $FZLogin . " backup=" . $FZBackup . " vpn=" . $FZVPN . " radios=" . [:tostr $radios])
+:log warning ("FZ-Apply: done. enabled=" . $FZEnabled . " hours=" . $FZHours . " login=" . $FZLogin . " backup=" . $FZBackup . " caps=" . $FZPoolMB . "/" . $FZBackupPoolMB . "MB vpn=" . $FZVPN . " radios=" . [:tostr $radios])

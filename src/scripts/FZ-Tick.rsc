@@ -1,12 +1,31 @@
 # FZ-Tick: runs every second. Works out what the free WiFi should be doing
-# (off, closed, open, backup, offline), keeps the hold and VPN rules in line
+# (off, closed, open, backup, offline, full), keeps the hold and VPN rules in line
 # and creates a user for each new device. Changes are made by FZ-Mode.
 :global FZEnabled; :global FZHours; :global FZBackup; :global FZGraceSec; :global FZVPN; :global FZWGIf; :global FOWGIf
 :global FZMode; :global FZNext; :global FZBusy; :global FZDown; :global FZAddUser
+:global FZPoolMB; :global FZBackupPoolMB; :global FZUsedSL; :global FZUsedMTN; :global FZLastBytes; :global FZSaveTick
 :if ([:typeof $FZEnabled] = "nothing") do={ /system script run FreeWiFi-Settings }
 :if ([:typeof $FOWGIf] = "nothing") do={ /system script run Starlink-Settings }
 :if ([:typeof $FZDown] = "nothing") do={ :set FZDown 0 }
 :if ([:typeof $FZBusy] = "nothing") do={ :set FZBusy false }
+:if ([:typeof $FZPoolMB] = "nothing") do={ :set FZPoolMB 0 }
+:if ([:typeof $FZBackupPoolMB] = "nothing") do={ :set FZBackupPoolMB 1024 }
+
+# Guest data used today on each link, kept across reboots in the comment of
+# the FZ-Reset scheduler ("date,starlink-bytes,mtn-bytes")
+:if ([:typeof $FZUsedSL] = "nothing") do={
+  :set FZUsedSL 0
+  :set FZUsedMTN 0
+  :set FZLastBytes -1
+  :set FZSaveTick 0
+  :do {
+    :local c [:toarray [/system scheduler get [find name="FZ-Reset"] comment]]
+    :if ([:len $c] = 3 && ($c->0) = [/system clock get date]) do={
+      :set FZUsedSL [:tonum ($c->1)]
+      :set FZUsedMTN [:tonum ($c->2)]
+    }
+  } on-error={}
+}
 
 # One function makes the user for a device (also used by the DHCP lease script)
 :if ([:typeof $FZAddUser] = "nothing") do={
@@ -31,6 +50,25 @@
 :if ($rtOff) do={ :set FZDown ($FZDown + 1) } else={ :set FZDown 0 }
 :local late ($FZDown >= [:tonum $FZGraceSec])
 
+# Count guest traffic since the last tick and charge it to the link in use
+:local tot 0
+:do {
+  :set tot ([/ip firewall mangle get [:pick [/ip firewall mangle find comment="FZ-Count-Up"] 0] bytes] + [/ip firewall mangle get [:pick [/ip firewall mangle find comment="FZ-Count-Down"] 0] bytes])
+} on-error={}
+:local delta ($tot - $FZLastBytes)
+:if ($delta < 0) do={ :set delta $tot }
+# First tick after a reboot or restore: only take the starting point
+:if ($FZLastBytes < 0) do={ :set delta 0 }
+:set FZLastBytes $tot
+:if ($rtOff) do={ :set FZUsedMTN ($FZUsedMTN + $delta) } else={ :set FZUsedSL ($FZUsedSL + $delta) }
+:set FZSaveTick ($FZSaveTick + 1)
+:if ($FZSaveTick >= 600) do={
+  :set FZSaveTick 0
+  :do { /system scheduler set [find name="FZ-Reset"] comment=([/system clock get date] . "," . $FZUsedSL . "," . $FZUsedMTN) } on-error={}
+}
+:local slFull ([:tonum $FZPoolMB] > 0 && $FZUsedSL >= ([:tonum $FZPoolMB] * 1048576))
+:local mtnFull ([:tonum $FZBackupPoolMB] > 0 && $FZUsedMTN >= ([:tonum $FZBackupPoolMB] * 1048576))
+
 # Opening hours (closed until the clock is synced)
 :local open true
 :if ($FZHours != "always") do={
@@ -44,11 +82,13 @@
 
 :local m "open"
 :if ($rtOff && $late) do={ :if ($FZBackup = "always") do={ :set m "backup" } else={ :set m "offline" } }
+:if ($rtOff && $mtnFull) do={ :set m "offline" }
+:if (!$rtOff && $slFull) do={ :set m "full" }
 :if (!$open) do={ :set m "closed" }
 :if ($FZEnabled != "yes") do={ :set m "off" }
 
 # Hold: no guest traffic leaves the router
-:local hold ($m = "off" || $m = "closed" || $m = "offline" || ($rtOff && $FZBackup = "never"))
+:local hold ($m = "off" || $m = "closed" || $m = "offline" || $m = "full" || ($rtOff && $FZBackup = "never"))
 :foreach r in=[/ip firewall filter find comment="FZ-Hold"] do={
   :if ([/ip firewall filter get $r disabled] = $hold) do={
     :if ($hold) do={ /ip firewall filter enable $r } else={ /ip firewall filter disable $r }

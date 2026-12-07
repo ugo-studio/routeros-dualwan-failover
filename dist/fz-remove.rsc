@@ -9,7 +9,7 @@
 # 1. Stop the loops first
 /system scheduler remove [find name="FZ-Tick"]
 /system scheduler remove [find name="FZ-Reset"]
-:foreach n in={"FZAddUser";"FZMode";"FZNext";"FZBusy";"FZDown";"FZDriver"} do={
+:foreach n in={"FZAddUser";"FZMode";"FZNext";"FZBusy";"FZDown";"FZDriver";"FZUsedSL";"FZUsedMTN";"FZLastBytes";"FZSaveTick"} do={
   /system script environment remove [find name=$n]
 }
 

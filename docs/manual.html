@@ -772,6 +772,16 @@ body {
 <td>When the daily allowance renews</td>
 </tr>
 <tr>
+<td><code>FZPoolMB</code></td>
+<td><code>0</code></td>
+<td>Daily data for <strong>all</strong> guests together on Starlink, in MB (<code>0</code> = no cap). When it is used up, guests see "used up today's data" until <code>FZResetTime</code></td>
+</tr>
+<tr>
+<td><code>FZBackupPoolMB</code></td>
+<td><code>1024</code></td>
+<td>Daily data for <strong>all</strong> guests together on MTN, in MB (<code>0</code> = no cap). When it is used up, guests pause while on MTN and are back as soon as Starlink is</td>
+</tr>
+<tr>
 <td><code>FZBackup</code></td>
 <td><code>"short"</code></td>
 <td>What guests do when Starlink drops (see below)</td>
@@ -803,6 +813,15 @@ body {
 </tr>
 </tbody>
 </table></div>
+<h3 id="daily-data-caps-for-all-guests-fzpoolmb-fzbackuppoolmb">Daily data caps for all guests (FZPoolMB, FZBackupPoolMB)</h3>
+<p>Every second the router counts all guest traffic (both directions, VPN traffic included) and adds it to the link that is carrying it at that moment. You pay for MTN by the GB, so it has a cap by default (<code>FZBackupPoolMB 1024</code>). Starlink has no cap by default (<code>FZPoolMB 0</code>).</p>
+<ul>
+<li><strong>MTN cap used up:</strong> guests pause while on MTN (the page says "short break") and are back as soon as Starlink is. This applies in <code>"short"</code> mode too, during the grace period.</li>
+<li><strong>Starlink cap used up:</strong> guests see "Free WiFi has used up today's data. It is back at …" until <code>FZResetTime</code>.</li>
+<li>Both counts start again at <code>FZResetTime</code> (or when you run <code>FZ-Reset</code>). They are saved every 10 minutes, so a reboot loses at most 10 minutes of counting.</li>
+<li><code>FZ-Status</code> shows the usage, for example <code>Guests today: Starlink 812 MB of no cap, MTN 240 MB of 1024 MB</code>.</li>
+<li>The count is what guests send and receive. Your MTN bill can be a little higher than this count because of VPN and protocol overhead (a few percent), so leave some margin.</li>
+</ul>
 <h3 id="when-starlink-drops-fzbackup">When Starlink drops (FZBackup)</h3>
 <div class="table"><table>
 <thead>
@@ -898,7 +917,8 @@ body {
 <ul>
 <li><strong>open</strong>: normal.</li>
 <li><strong>backup</strong>: on MTN with the backup limits.</li>
-<li><strong>offline</strong>: Starlink has been down too long.</li>
+<li><strong>full</strong>: the Starlink cap for all guests (<code>FZPoolMB</code>) is used up.</li>
+<li><strong>offline</strong>: Starlink has been down too long, or the MTN cap (<code>FZBackupPoolMB</code>) is used up while on MTN.</li>
 <li><strong>closed</strong>: outside opening hours, or the clock is not synced yet.</li>
 <li><strong>off</strong>: switched off.</li>
 </ul>
@@ -938,10 +958,10 @@ body {
 <h3 id="free-wifi-objects">Free WiFi objects</h3>
 <ul>
 <li><strong>Scripts:</strong> <code>FreeWiFi-Settings</code>, <code>FZ-Apply</code>, <code>FZ-Tick</code>, <code>FZ-Mode</code>, <code>FZ-Page</code>, <code>FZ-Reset</code>, <code>FZ-Toggle</code>, <code>FZ-Status</code></li>
-<li><strong>Schedulers:</strong> <code>FZ-Tick</code> (1s), <code>FZ-Reset</code> (daily at <code>FZResetTime</code>)</li>
+<li><strong>Schedulers:</strong> <code>FZ-Tick</code> (1s), <code>FZ-Reset</code> (daily at <code>FZResetTime</code>; its comment holds today's guest usage)</li>
 <li><strong>Network:</strong> bridge <code>fz-bridge</code>, WiFi interfaces <code>fz-&lt;radio&gt;</code>, address/pool/DHCP <code>fz-pool</code> / <code>fz-dhcp</code>, bridge filter <code>FZ</code></li>
 <li><strong>Hotspot:</strong> server and profile <code>FZ</code>, user profile <code>FZ-Free</code>, users with comment <code>FZ-Auto</code>, pages in <code>fz/</code></li>
-<li><strong>Firewall:</strong> filter <code>FZ-In</code>, <code>FZ-Fwd</code>, <code>FZ-Hold</code>; mangle <code>FZ-VPN</code>, <code>FZ-MSS</code>; NAT <code>FZ-VPN-NAT</code>; address lists <code>FZ-Net</code>, <code>FZ-Block</code>; IPv6 filter <code>FZ-In</code></li>
+<li><strong>Firewall:</strong> filter <code>FZ-In</code>, <code>FZ-Fwd</code>, <code>FZ-Hold</code>; mangle <code>FZ-VPN</code>, <code>FZ-MSS</code>, <code>FZ-Count-Up</code>, <code>FZ-Count-Down</code> (data cap counters); NAT <code>FZ-VPN-NAT</code>; address lists <code>FZ-Net</code>, <code>FZ-Block</code>; IPv6 filter <code>FZ-In</code></li>
 <li><strong>Queue:</strong> <code>FZ-Guests</code> (parent of one queue per device), queue type <code>FZ-fq</code> (fq-codel)</li>
 <li><strong>VPN (own mode):</strong> interface <code>FZWGIf</code>, routing table <code>FZ-VPN</code>, route <code>FZ-VPN-Default</code></li>
 </ul>
@@ -1453,6 +1473,14 @@ body {
 <span class="c"># Log a device out after this long without traffic (stops the clock)</span>
 <span class="k">:global</span> FZIdle <span class="s">&quot;5m&quot;</span>
 
+<span class="c"># ---- Daily data cap for ALL free devices together ----------------</span>
+<span class="c"># On Starlink, MB per day (0 = no cap). When it is used up, guests see</span>
+<span class="c"># &quot;used up today&#x27;s data&quot; until FZResetTime</span>
+<span class="k">:global</span> FZPoolMB 0
+<span class="c"># On MTN, MB per day (0 = no cap). When it is used up, guests pause while</span>
+<span class="c"># on MTN and are back as soon as Starlink is</span>
+<span class="k">:global</span> FZBackupPoolMB 1024
+
 <span class="c"># ---- When Starlink drops -----------------------------------------</span>
 <span class="c"># &quot;never&quot;  = guests use Starlink only. They pause during drops and, after</span>
 <span class="c">#            FZGraceSec, see &quot;short break&quot; until Starlink is back</span>
@@ -1492,7 +1520,7 @@ body {
 <span class="k">:global</span> FZEnabled; <span class="k">:global</span> FZHours; <span class="k">:global</span> FZBrand; <span class="k">:global</span> FZSSID; <span class="k">:global</span> FZWiFiPass; <span class="k">:global</span> FZRadios
 <span class="k">:global</span> FZLogin; <span class="k">:global</span> FZDailyTime; <span class="k">:global</span> FZDailyMB; <span class="k">:global</span> FZSpeedDown; <span class="k">:global</span> FZSpeedUp
 <span class="k">:global</span> FZTotalDown; <span class="k">:global</span> FZTotalUp; <span class="k">:global</span> FZResetTime; <span class="k">:global</span> FZIdle; <span class="k">:global</span> FZBackup; <span class="k">:global</span> FZGraceSec
-<span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZBackupDown; <span class="k">:global</span> FZBackupUp; <span class="k">:global</span> FZBackupTotalDown; <span class="k">:global</span> FZBackupTotalUp
+<span class="k">:global</span> FZPoolMB; <span class="k">:global</span> FZBackupPoolMB; <span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZBackupDown; <span class="k">:global</span> FZBackupUp; <span class="k">:global</span> FZBackupTotalDown; <span class="k">:global</span> FZBackupTotalUp
 <span class="k">:global</span> FZVPN; <span class="k">:global</span> FZWGProfile; <span class="k">:global</span> FZWGIf; <span class="k">:global</span> FZGateway; <span class="k">:global</span> FZNetwork; <span class="k">:global</span> FZPool; <span class="k">:global</span> FZLease
 <span class="k">:global</span> FOWGIf; <span class="k">:global</span> FOMSS
 <span class="k">:global</span> FZDriver; <span class="k">:global</span> FZMode; <span class="k">:global</span> FZBusy; <span class="k">:global</span> FZDown; <span class="k">:global</span> FZAddUser
@@ -1508,6 +1536,7 @@ body {
     <span class="k">:if</span> ([<span class="k">:typeof</span> [<span class="k">:find</span> <span class="v">$v</span> <span class="v">$c</span>]] = <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> (<span class="s">&quot;FZ-Apply: remove the character &quot;</span> . <span class="v">$c</span> . <span class="s">&quot; from \&quot;&quot;</span> . <span class="v">$v</span> . <span class="s">&quot;\&quot;&quot;</span>) }
   }
 }
+<span class="k">:if</span> ([<span class="k">:typeof</span> [<span class="k">:tonum</span> <span class="v">$FZPoolMB</span>]] != <span class="s">&quot;num&quot;</span> || [<span class="k">:typeof</span> [<span class="k">:tonum</span> <span class="v">$FZBackupPoolMB</span>]] != <span class="s">&quot;num&quot;</span>) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZPoolMB and FZBackupPoolMB must be numbers (0 = no cap)&quot;</span> }
 <span class="k">:if</span> (<span class="v">$FZWiFiPass</span> != <span class="s">&quot;&quot;</span> &amp;&amp; [<span class="k">:len</span> <span class="v">$FZWiFiPass</span>] &lt; 8) <span class="p">do</span>={ <span class="k">:error</span> <span class="s">&quot;FZ-Apply: FZWiFiPass needs 8 or more characters (or \&quot;\&quot; for open WiFi)&quot;</span> }
 <span class="k">:if</span> (<span class="v">$FZHours</span> != <span class="s">&quot;always&quot;</span>) <span class="p">do</span>={
   <span class="k">:local</span> d [<span class="k">:find</span> <span class="v">$FZHours</span> <span class="s">&quot;-&quot;</span>]
@@ -1681,6 +1710,14 @@ body {
 <span class="c"># Existing guests get the new limits at their next login</span>
 <span class="k">/ip</span> hotspot user set [find <span class="p">comment</span>=<span class="s">&quot;FZ-Auto&quot;</span>] <span class="p">limit-uptime</span>=<span class="v">$FZDailyTime</span> <span class="p">limit-bytes-total</span>=([<span class="k">:tonum</span> <span class="v">$FZDailyMB</span>] * 1048576)
 
+<span class="c"># Counters for the guests&#x27; daily data caps (kept, so the counts carry on)</span>
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> firewall mangle find <span class="p">comment</span>=<span class="s">&quot;FZ-Count-Up&quot;</span>]] = 0) <span class="p">do</span>={
+  <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=forward <span class="p">in-interface</span>=fz-bridge <span class="p">action</span>=passthrough <span class="p">comment</span>=<span class="s">&quot;FZ-Count-Up&quot;</span>
+}
+<span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> firewall mangle find <span class="p">comment</span>=<span class="s">&quot;FZ-Count-Down&quot;</span>]] = 0) <span class="p">do</span>={
+  <span class="k">/ip</span> firewall mangle add <span class="p">chain</span>=forward <span class="p">out-interface</span>=fz-bridge <span class="p">action</span>=passthrough <span class="p">comment</span>=<span class="s">&quot;FZ-Count-Down&quot;</span>
+}
+
 <span class="c"># 7. Guest VPN</span>
 <span class="k">/ip</span> firewall mangle remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-VPN&quot;</span>]
 <span class="k">/ip</span> firewall mangle remove [find <span class="p">comment</span>=<span class="s">&quot;FZ-MSS&quot;</span>]
@@ -1744,18 +1781,37 @@ body {
 <span class="k">:set</span> FZMode <span class="s">&quot;apply&quot;</span>
 <span class="k">:set</span> FZBusy false
 <span class="k">/system</span> scheduler enable [find <span class="p">name</span>=<span class="s">&quot;FZ-Tick&quot;</span>]
-<span class="k">:log</span> warning (<span class="s">&quot;FZ-Apply: done. enabled=&quot;</span> . <span class="v">$FZEnabled</span> . <span class="s">&quot; hours=&quot;</span> . <span class="v">$FZHours</span> . <span class="s">&quot; login=&quot;</span> . <span class="v">$FZLogin</span> . <span class="s">&quot; backup=&quot;</span> . <span class="v">$FZBackup</span> . <span class="s">&quot; vpn=&quot;</span> . <span class="v">$FZVPN</span> . <span class="s">&quot; radios=&quot;</span> . [<span class="k">:tostr</span> <span class="v">$radios</span>])</code></pre></div>
+<span class="k">:log</span> warning (<span class="s">&quot;FZ-Apply: done. enabled=&quot;</span> . <span class="v">$FZEnabled</span> . <span class="s">&quot; hours=&quot;</span> . <span class="v">$FZHours</span> . <span class="s">&quot; login=&quot;</span> . <span class="v">$FZLogin</span> . <span class="s">&quot; backup=&quot;</span> . <span class="v">$FZBackup</span> . <span class="s">&quot; caps=&quot;</span> . <span class="v">$FZPoolMB</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZBackupPoolMB</span> . <span class="s">&quot;MB vpn=&quot;</span> . <span class="v">$FZVPN</span> . <span class="s">&quot; radios=&quot;</span> . [<span class="k">:tostr</span> <span class="v">$radios</span>])</code></pre></div>
 <h3 id="a13-fz-tick">A.13 FZ-Tick</h3>
 <p class="pol">Policies <span>read</span><span>write</span><span>policy</span><span>test</span></p>
 <div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Tick: runs every second. Works out what the free WiFi should be doing</span>
-<span class="c"># (off, closed, open, backup, offline), keeps the hold and VPN rules in line</span>
+<span class="c"># (off, closed, open, backup, offline, full), keeps the hold and VPN rules in line</span>
 <span class="c"># and creates a user for each new device. Changes are made by FZ-Mode.</span>
 <span class="k">:global</span> FZEnabled; <span class="k">:global</span> FZHours; <span class="k">:global</span> FZBackup; <span class="k">:global</span> FZGraceSec; <span class="k">:global</span> FZVPN; <span class="k">:global</span> FZWGIf; <span class="k">:global</span> FOWGIf
 <span class="k">:global</span> FZMode; <span class="k">:global</span> FZNext; <span class="k">:global</span> FZBusy; <span class="k">:global</span> FZDown; <span class="k">:global</span> FZAddUser
+<span class="k">:global</span> FZPoolMB; <span class="k">:global</span> FZBackupPoolMB; <span class="k">:global</span> FZUsedSL; <span class="k">:global</span> FZUsedMTN; <span class="k">:global</span> FZLastBytes; <span class="k">:global</span> FZSaveTick
 <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZEnabled</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">/system</span> script run FreeWiFi-Settings }
 <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FOWGIf</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">/system</span> script run Starlink-Settings }
 <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZDown</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> FZDown 0 }
 <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZBusy</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> FZBusy false }
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZPoolMB</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> FZPoolMB 0 }
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZBackupPoolMB</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> FZBackupPoolMB 1024 }
+
+<span class="c"># Guest data used today on each link, kept across reboots in the comment of</span>
+<span class="c"># the FZ-Reset scheduler (&quot;date,starlink-bytes,mtn-bytes&quot;)</span>
+<span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZUsedSL</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={
+  <span class="k">:set</span> FZUsedSL 0
+  <span class="k">:set</span> FZUsedMTN 0
+  <span class="k">:set</span> FZLastBytes -1
+  <span class="k">:set</span> FZSaveTick 0
+  <span class="k">:do</span> {
+    <span class="k">:local</span> c [<span class="k">:toarray</span> [<span class="k">/system</span> scheduler get [find <span class="p">name</span>=<span class="s">&quot;FZ-Reset&quot;</span>] comment]]
+    <span class="k">:if</span> ([<span class="k">:len</span> <span class="v">$c</span>] = 3 &amp;&amp; (<span class="v">$c</span>-&gt;0) = [<span class="k">/system</span> clock get date]) <span class="p">do</span>={
+      <span class="k">:set</span> FZUsedSL [<span class="k">:tonum</span> (<span class="v">$c</span>-&gt;1)]
+      <span class="k">:set</span> FZUsedMTN [<span class="k">:tonum</span> (<span class="v">$c</span>-&gt;2)]
+    }
+  } <span class="p">on-error</span>={}
+}
 
 <span class="c"># One function makes the user for a device (also used by the DHCP lease script)</span>
 <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZAddUser</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={
@@ -1780,6 +1836,25 @@ body {
 <span class="k">:if</span> (<span class="v">$rtOff</span>) <span class="p">do</span>={ <span class="k">:set</span> FZDown (<span class="v">$FZDown</span> + 1) } <span class="p">else</span>={ <span class="k">:set</span> FZDown 0 }
 <span class="k">:local</span> late (<span class="v">$FZDown</span> &gt;= [<span class="k">:tonum</span> <span class="v">$FZGraceSec</span>])
 
+<span class="c"># Count guest traffic since the last tick and charge it to the link in use</span>
+<span class="k">:local</span> tot 0
+<span class="k">:do</span> {
+  <span class="k">:set</span> tot ([<span class="k">/ip</span> firewall mangle get [<span class="k">:pick</span> [<span class="k">/ip</span> firewall mangle find <span class="p">comment</span>=<span class="s">&quot;FZ-Count-Up&quot;</span>] 0] bytes] + [<span class="k">/ip</span> firewall mangle get [<span class="k">:pick</span> [<span class="k">/ip</span> firewall mangle find <span class="p">comment</span>=<span class="s">&quot;FZ-Count-Down&quot;</span>] 0] bytes])
+} <span class="p">on-error</span>={}
+<span class="k">:local</span> delta (<span class="v">$tot</span> - <span class="v">$FZLastBytes</span>)
+<span class="k">:if</span> (<span class="v">$delta</span> &lt; 0) <span class="p">do</span>={ <span class="k">:set</span> delta <span class="v">$tot</span> }
+<span class="c"># First tick after a reboot or restore: only take the starting point</span>
+<span class="k">:if</span> (<span class="v">$FZLastBytes</span> &lt; 0) <span class="p">do</span>={ <span class="k">:set</span> delta 0 }
+<span class="k">:set</span> FZLastBytes <span class="v">$tot</span>
+<span class="k">:if</span> (<span class="v">$rtOff</span>) <span class="p">do</span>={ <span class="k">:set</span> FZUsedMTN (<span class="v">$FZUsedMTN</span> + <span class="v">$delta</span>) } <span class="p">else</span>={ <span class="k">:set</span> FZUsedSL (<span class="v">$FZUsedSL</span> + <span class="v">$delta</span>) }
+<span class="k">:set</span> FZSaveTick (<span class="v">$FZSaveTick</span> + 1)
+<span class="k">:if</span> (<span class="v">$FZSaveTick</span> &gt;= 600) <span class="p">do</span>={
+  <span class="k">:set</span> FZSaveTick 0
+  <span class="k">:do</span> { <span class="k">/system</span> scheduler set [find <span class="p">name</span>=<span class="s">&quot;FZ-Reset&quot;</span>] <span class="p">comment</span>=([<span class="k">/system</span> clock get date] . <span class="s">&quot;,&quot;</span> . <span class="v">$FZUsedSL</span> . <span class="s">&quot;,&quot;</span> . <span class="v">$FZUsedMTN</span>) } <span class="p">on-error</span>={}
+}
+<span class="k">:local</span> slFull ([<span class="k">:tonum</span> <span class="v">$FZPoolMB</span>] &gt; 0 &amp;&amp; <span class="v">$FZUsedSL</span> &gt;= ([<span class="k">:tonum</span> <span class="v">$FZPoolMB</span>] * 1048576))
+<span class="k">:local</span> mtnFull ([<span class="k">:tonum</span> <span class="v">$FZBackupPoolMB</span>] &gt; 0 &amp;&amp; <span class="v">$FZUsedMTN</span> &gt;= ([<span class="k">:tonum</span> <span class="v">$FZBackupPoolMB</span>] * 1048576))
+
 <span class="c"># Opening hours (closed until the clock is synced)</span>
 <span class="k">:local</span> open true
 <span class="k">:if</span> (<span class="v">$FZHours</span> != <span class="s">&quot;always&quot;</span>) <span class="p">do</span>={
@@ -1793,11 +1868,13 @@ body {
 
 <span class="k">:local</span> m <span class="s">&quot;open&quot;</span>
 <span class="k">:if</span> (<span class="v">$rtOff</span> &amp;&amp; <span class="v">$late</span>) <span class="p">do</span>={ <span class="k">:if</span> (<span class="v">$FZBackup</span> = <span class="s">&quot;always&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;backup&quot;</span> } <span class="p">else</span>={ <span class="k">:set</span> m <span class="s">&quot;offline&quot;</span> } }
+<span class="k">:if</span> (<span class="v">$rtOff</span> &amp;&amp; <span class="v">$mtnFull</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;offline&quot;</span> }
+<span class="k">:if</span> (!<span class="v">$rtOff</span> &amp;&amp; <span class="v">$slFull</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;full&quot;</span> }
 <span class="k">:if</span> (!<span class="v">$open</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;closed&quot;</span> }
 <span class="k">:if</span> (<span class="v">$FZEnabled</span> != <span class="s">&quot;yes&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> m <span class="s">&quot;off&quot;</span> }
 
 <span class="c"># Hold: no guest traffic leaves the router</span>
-<span class="k">:local</span> hold (<span class="v">$m</span> = <span class="s">&quot;off&quot;</span> || <span class="v">$m</span> = <span class="s">&quot;closed&quot;</span> || <span class="v">$m</span> = <span class="s">&quot;offline&quot;</span> || (<span class="v">$rtOff</span> &amp;&amp; <span class="v">$FZBackup</span> = <span class="s">&quot;never&quot;</span>))
+<span class="k">:local</span> hold (<span class="v">$m</span> = <span class="s">&quot;off&quot;</span> || <span class="v">$m</span> = <span class="s">&quot;closed&quot;</span> || <span class="v">$m</span> = <span class="s">&quot;offline&quot;</span> || <span class="v">$m</span> = <span class="s">&quot;full&quot;</span> || (<span class="v">$rtOff</span> &amp;&amp; <span class="v">$FZBackup</span> = <span class="s">&quot;never&quot;</span>))
 <span class="k">:foreach</span> r <span class="p">in</span>=[<span class="k">/ip</span> firewall filter find <span class="p">comment</span>=<span class="s">&quot;FZ-Hold&quot;</span>] <span class="p">do</span>={
   <span class="k">:if</span> ([<span class="k">/ip</span> firewall filter get <span class="v">$r</span> disabled] = <span class="v">$hold</span>) <span class="p">do</span>={
     <span class="k">:if</span> (<span class="v">$hold</span>) <span class="p">do</span>={ <span class="k">/ip</span> firewall filter enable <span class="v">$r</span> } <span class="p">else</span>={ <span class="k">/ip</span> firewall filter disable <span class="v">$r</span> }
@@ -1842,7 +1919,9 @@ body {
 <span class="c">#   closed  = outside opening hours (WiFi up, page says when it opens)</span>
 <span class="c">#   open    = normal free allowance</span>
 <span class="c">#   backup  = backup link with the backup limits</span>
-<span class="c">#   offline = primary link down too long (page says &quot;short break&quot;)</span>
+<span class="c">#   offline = primary link down too long, or the backup data cap is used up</span>
+<span class="c">#             (page says &quot;short break&quot;)</span>
+<span class="c">#   full    = the guests&#x27; daily data cap on the primary link is used up</span>
 <span class="k">:global</span> FZMode; <span class="k">:global</span> FZNext; <span class="k">:global</span> FZBusy; <span class="k">:global</span> FZDriver
 <span class="k">:global</span> FZDailyMB; <span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZSpeedDown; <span class="k">:global</span> FZSpeedUp; <span class="k">:global</span> FZTotalDown; <span class="k">:global</span> FZTotalUp
 <span class="k">:global</span> FZBackupDown; <span class="k">:global</span> FZBackupUp; <span class="k">:global</span> FZBackupTotalDown; <span class="k">:global</span> FZBackupTotalUp
@@ -1908,7 +1987,7 @@ body {
 }
 <span class="k">:foreach</span> p <span class="p">in</span>={<span class="s">&quot;login.html&quot;</span>;<span class="s">&quot;alogin.html&quot;</span>;<span class="s">&quot;status.html&quot;</span>;<span class="s">&quot;logout.html&quot;</span>;<span class="s">&quot;error.html&quot;</span>;<span class="s">&quot;redirect.html&quot;</span>;<span class="s">&quot;rlogin.html&quot;</span>;<span class="s">&quot;errors.txt&quot;</span>} <span class="p">do</span>={
   <span class="k">:local</span> c <span class="s">&quot;&quot;</span>
-  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;login.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p id=\&quot;m\&quot;&gt;Connecting&amp;hellip;&lt;/p&gt;\n&lt;form name=\&quot;f\&quot; action=\&quot;\$(link-login-only)\&quot; method=\&quot;post\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;username\&quot; value=\&quot;\$(mac)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;password\&quot; value=\&quot;\$(mac)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;dst\&quot; value=\&quot;\$(link-orig)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;popup\&quot; value=\&quot;false\&quot;&gt;\n&lt;button id=\&quot;b\&quot; hidden&gt;Connect free&lt;/button&gt;\n&lt;/form&gt;\n&lt;small id=\&quot;n\&quot;&gt;&lt;/small&gt;\n&lt;/main&gt;\n&lt;script&gt;\nvar st=\&quot;&quot;</span> . <span class="v">$state</span> . <span class="s">&quot;\&quot;,lm=\&quot;&quot;</span> . <span class="v">$login</span> . <span class="s">&quot;\&quot;,hrs=\&quot;&quot;</span> . <span class="v">$hours</span> . <span class="s">&quot;\&quot;,rst=\&quot;&quot;</span> . <span class="v">$reset</span> . <span class="s">&quot;\&quot;,e=\&quot;\$(error)\&quot;;\nvar m=document.getElementById(\&quot;m\&quot;),b=document.getElementById(\&quot;b\&quot;),n=document.getElementById(\&quot;n\&quot;);\nfunction say(a,c){m.textContent=a;n.textContent=c||\&quot;\&quot;}\nfunction tries(k){try{if(k!=null)sessionStorage.fz=k;return +(sessionStorage.fz||0)}catch(x){return 9}}\nvar lim={FZ_TIME:\&quot;You have used today&#x27;s free time.\&quot;,FZ_DATA:\&quot;You have used today&#x27;s free data.\&quot;};\nif(st==\&quot;closed\&quot;)say(\&quot;Free WiFi is closed right now.\&quot;,\&quot;Open daily \&quot;+hrs+\&quot;.\&quot;);\nelse if(st==\&quot;offline\&quot;)say(\&quot;Free WiFi is taking a short break.\&quot;,\&quot;Please try again in a few minutes.\&quot;);\nelse if(st==\&quot;off\&quot;)say(\&quot;Free WiFi is not available right now.\&quot;);\nelse if(lim[e])say(lim[e],\&quot;Your free allowance renews at \&quot;+rst+\&quot;.\&quot;);\nelse if(e==\&quot;FZ_BUSY\&quot;)say(\&quot;This device is already connected.\&quot;);\nelse if(e&amp;&amp;tries()&lt;3){tries(tries()+1);say(\&quot;Connecting…\&quot;);setTimeout(function(){document.f.submit()},2500)}\nelse if(e){say(\&quot;We could not connect you.\&quot;,\&quot;Tap to try again.\&quot;);b.hidden=false;tries(0)}\nelse if(lm==\&quot;auto\&quot;)document.f.submit();\nelse{say(\&quot;Free internet. No sign-up needed.\&quot;);b.hidden=false}\n&lt;/script&gt;\n&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
+  <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;login.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p id=\&quot;m\&quot;&gt;Connecting&amp;hellip;&lt;/p&gt;\n&lt;form name=\&quot;f\&quot; action=\&quot;\$(link-login-only)\&quot; method=\&quot;post\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;username\&quot; value=\&quot;\$(mac)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;password\&quot; value=\&quot;\$(mac)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;dst\&quot; value=\&quot;\$(link-orig)\&quot;&gt;\n&lt;input type=\&quot;hidden\&quot; name=\&quot;popup\&quot; value=\&quot;false\&quot;&gt;\n&lt;button id=\&quot;b\&quot; hidden&gt;Connect free&lt;/button&gt;\n&lt;/form&gt;\n&lt;small id=\&quot;n\&quot;&gt;&lt;/small&gt;\n&lt;/main&gt;\n&lt;script&gt;\nvar st=\&quot;&quot;</span> . <span class="v">$state</span> . <span class="s">&quot;\&quot;,lm=\&quot;&quot;</span> . <span class="v">$login</span> . <span class="s">&quot;\&quot;,hrs=\&quot;&quot;</span> . <span class="v">$hours</span> . <span class="s">&quot;\&quot;,rst=\&quot;&quot;</span> . <span class="v">$reset</span> . <span class="s">&quot;\&quot;,e=\&quot;\$(error)\&quot;;\nvar m=document.getElementById(\&quot;m\&quot;),b=document.getElementById(\&quot;b\&quot;),n=document.getElementById(\&quot;n\&quot;);\nfunction say(a,c){m.textContent=a;n.textContent=c||\&quot;\&quot;}\nfunction tries(k){try{if(k!=null)sessionStorage.fz=k;return +(sessionStorage.fz||0)}catch(x){return 9}}\nvar lim={FZ_TIME:\&quot;You have used today&#x27;s free time.\&quot;,FZ_DATA:\&quot;You have used today&#x27;s free data.\&quot;};\nif(st==\&quot;closed\&quot;)say(\&quot;Free WiFi is closed right now.\&quot;,\&quot;Open daily \&quot;+hrs+\&quot;.\&quot;);\nelse if(st==\&quot;offline\&quot;)say(\&quot;Free WiFi is taking a short break.\&quot;,\&quot;Please try again in a few minutes.\&quot;);\nelse if(st==\&quot;full\&quot;)say(\&quot;Free WiFi has used up today&#x27;s data.\&quot;,\&quot;It is back at \&quot;+rst+\&quot;.\&quot;);\nelse if(st==\&quot;off\&quot;)say(\&quot;Free WiFi is not available right now.\&quot;);\nelse if(lim[e])say(lim[e],\&quot;Your free allowance renews at \&quot;+rst+\&quot;.\&quot;);\nelse if(e==\&quot;FZ_BUSY\&quot;)say(\&quot;This device is already connected.\&quot;);\nelse if(e&amp;&amp;tries()&lt;3){tries(tries()+1);say(\&quot;Connecting…\&quot;);setTimeout(function(){document.f.submit()},2500)}\nelse if(e){say(\&quot;We could not connect you.\&quot;,\&quot;Tap to try again.\&quot;);b.hidden=false;tries(0)}\nelse if(lm==\&quot;auto\&quot;)document.f.submit();\nelse{say(\&quot;Free internet. No sign-up needed.\&quot;);b.hidden=false}\n&lt;/script&gt;\n&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
   <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;alogin.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;meta http-equiv=\&quot;refresh\&quot; content=\&quot;2; url=\$(link-redirect)\&quot;&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p&gt;You&#x27;re online. Enjoy!&lt;/p&gt;\n&lt;small&gt;\$(if session-time-left)Time left today: \$(session-time-left)\$(endif)&lt;/small&gt;\n&lt;/main&gt;\n&lt;script&gt;try{sessionStorage.fz=0}catch(x){}&lt;/script&gt;\n&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
   <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;status.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;meta http-equiv=\&quot;refresh\&quot; content=\&quot;60\&quot;&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p&gt;You&#x27;re online.&lt;/p&gt;\n&lt;p&gt;\$(if session-time-left)Time left today: \$(session-time-left)&lt;br&gt;\$(endif)\$(if remain-bytes-total)Data left today: &lt;span id=\&quot;d\&quot;&gt;\$(remain-bytes-total)&lt;/span&gt;\$(endif)&lt;/p&gt;\n&lt;small&gt;Your free allowance renews at &quot;</span> . <span class="v">$reset</span> . <span class="s">&quot;.&lt;/small&gt;\n&lt;/main&gt;\n&lt;script&gt;var d=document.getElementById(\&quot;d\&quot;);if(d){var v=+d.textContent;if(v&gt;=0)d.textContent=v&gt;=1048576\?Math.floor(v/1048576)+\&quot; MB\&quot;:Math.floor(v/1024)+\&quot; KB\&quot;}&lt;/script&gt;\n&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
   <span class="k">:if</span> (<span class="v">$p</span> = <span class="s">&quot;logout.html&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> c (<span class="s">&quot;&lt;!DOCTYPE html&gt;\n&lt;html&gt;&lt;head&gt;\n&lt;meta charset=\&quot;utf-8\&quot;&gt;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width,initial-scale=1\&quot;&gt;\n&lt;meta http-equiv=\&quot;pragma\&quot; content=\&quot;no-cache\&quot;&gt;&lt;meta http-equiv=\&quot;expires\&quot; content=\&quot;-1\&quot;&gt;\n&lt;title&gt;&quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/title&gt;\n&lt;style&gt;\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spacing:-.01em}\nh1 b{color:#34d399}\np{color:#cbd5e1;margin:.75rem 0}\nsmall{display:block;color:#94a3b8;margin-top:1rem}\nbutton{font:inherit;font-weight:600;border:0;border-radius:.75rem;padding:.85rem 2.2rem;margin-top:.5rem;background:#34d399;color:#052e1f;cursor:pointer}\n&lt;/style&gt;\n&lt;/head&gt;&lt;body&gt;&lt;main&gt;\n&lt;h1&gt;&lt;b&gt;&amp;#9679;&lt;/b&gt; &quot;</span> . <span class="v">$brand</span> . <span class="s">&quot;&lt;/h1&gt;\n&lt;p&gt;You&#x27;re signed out. See you soon!&lt;/p&gt;\n&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;\n&quot;</span>) }
@@ -1923,7 +2002,11 @@ body {
 <div class="code"><div class="code-bar"><span>RouterOS</span><button type="button" class="copy">Copy</button></div><pre><code><span class="c"># FZ-Reset: runs daily at FZResetTime. Renews every device&#x27;s allowance and</span>
 <span class="c"># forgets devices that are no longer around (keeps the user list short,</span>
 <span class="c"># also of phones that changed their random MAC).</span>
-<span class="k">:global</span> FZMode; <span class="k">:global</span> FZBusy
+<span class="k">:global</span> FZMode; <span class="k">:global</span> FZBusy; <span class="k">:global</span> FZUsedSL; <span class="k">:global</span> FZUsedMTN
+<span class="c"># The guests&#x27; daily data caps start again</span>
+<span class="k">:set</span> FZUsedSL 0
+<span class="k">:set</span> FZUsedMTN 0
+<span class="k">/system</span> scheduler set [find <span class="p">name</span>=<span class="s">&quot;FZ-Reset&quot;</span>] <span class="p">comment</span>=([<span class="k">/system</span> clock get date] . <span class="s">&quot;,0,0&quot;</span>)
 <span class="k">:local</span> here [<span class="k">:toarray</span> <span class="s">&quot;&quot;</span>]
 <span class="k">:foreach</span> h <span class="p">in</span>=[<span class="k">/ip</span> hotspot host find <span class="p">server</span>=<span class="s">&quot;FZ&quot;</span>] <span class="p">do</span>={ <span class="k">:set</span> here (<span class="v">$here</span>, [<span class="k">:tostr</span> [<span class="k">/ip</span> hotspot host get <span class="v">$h</span> mac-address]]) }
 <span class="k">:local</span> gone 0
@@ -1962,7 +2045,7 @@ body {
 <span class="k">:global</span> FZMode; <span class="k">:global</span> FZEnabled; <span class="k">:global</span> FZHours; <span class="k">:global</span> FZLogin; <span class="k">:global</span> FZBackup; <span class="k">:global</span> FZGraceSec
 <span class="k">:global</span> FZVPN; <span class="k">:global</span> FZWGProfile; <span class="k">:global</span> FZDailyTime; <span class="k">:global</span> FZDailyMB; <span class="k">:global</span> FZSpeedDown; <span class="k">:global</span> FZSpeedUp
 <span class="k">:global</span> FZTotalDown; <span class="k">:global</span> FZTotalUp; <span class="k">:global</span> FZBackupMB; <span class="k">:global</span> FZBackupDown; <span class="k">:global</span> FZBackupUp; <span class="k">:global</span> FZDown
-<span class="k">:global</span> FZSSID; <span class="k">:global</span> FZResetTime
+<span class="k">:global</span> FZSSID; <span class="k">:global</span> FZResetTime; <span class="k">:global</span> FZPoolMB; <span class="k">:global</span> FZBackupPoolMB; <span class="k">:global</span> FZUsedSL; <span class="k">:global</span> FZUsedMTN
 <span class="k">:if</span> ([<span class="k">:typeof</span> <span class="v">$FZEnabled</span>] = <span class="s">&quot;nothing&quot;</span>) <span class="p">do</span>={ <span class="k">/system</span> script run FreeWiFi-Settings }
 <span class="k">:local</span> out <span class="p">do</span>={ <span class="k">:put</span> $1; <span class="k">:log</span> info (<span class="s">&quot;FZ-Status: &quot;</span> . $1) }
 
@@ -1972,6 +2055,9 @@ body {
 <span class="k">:if</span> ([<span class="k">:len</span> [<span class="k">/ip</span> firewall filter find <span class="p">comment</span>=<span class="s">&quot;FZ-Hold&quot;</span> <span class="p">disabled</span>=no]] &gt; 0) <span class="p">do</span>={ <span class="k">:set</span> hold <span class="s">&quot;yes&quot;</span> }
 <span class="k">:local</span> ntp <span class="s">&quot;not checked&quot;</span>
 <span class="k">:do</span> { <span class="k">:set</span> ntp [<span class="k">/system</span> ntp client get status] } <span class="p">on-error</span>={}
+<span class="k">:local</span> cap <span class="p">do</span>={ <span class="k">:if</span> ([<span class="k">:tonum</span> $1] &gt; 0) <span class="p">do</span>={ <span class="k">:return</span> ($1 . <span class="s">&quot; MB&quot;</span>) }; <span class="k">:return</span> <span class="s">&quot;no cap&quot;</span> }
+<span class="k">:local</span> usedSL ([<span class="k">:tonum</span> <span class="v">$FZUsedSL</span>] / 1048576)
+<span class="k">:local</span> usedMTN ([<span class="k">:tonum</span> <span class="v">$FZUsedMTN</span>] / 1048576)
 <span class="k">:local</span> vpn <span class="v">$FZVPN</span>
 <span class="k">:if</span> (<span class="v">$FZVPN</span> = <span class="s">&quot;own&quot;</span>) <span class="p">do</span>={ <span class="k">:set</span> vpn (<span class="s">&quot;own (&quot;</span> . <span class="v">$FZWGProfile</span> . <span class="s">&quot;)&quot;</span>) }
 
@@ -1982,6 +2068,7 @@ body {
 <span class="v">$out</span> (<span class="s">&quot;Free allowance  : &quot;</span> . <span class="v">$FZDailyTime</span> . <span class="s">&quot;, &quot;</span> . <span class="v">$FZDailyMB</span> . <span class="s">&quot; MB, &quot;</span> . <span class="v">$FZSpeedDown</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZSpeedUp</span> . <span class="s">&quot; per device, &quot;</span> . <span class="v">$FZTotalDown</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZTotalUp</span> . <span class="s">&quot; total&quot;</span>)
 <span class="v">$out</span> (<span class="s">&quot;When primary down: &quot;</span> . <span class="v">$FZBackup</span> . <span class="s">&quot; after &quot;</span> . <span class="v">$FZGraceSec</span> . <span class="s">&quot;s (down now &quot;</span> . <span class="v">$FZDown</span> . <span class="s">&quot;s)&quot;</span>)
 <span class="v">$out</span> (<span class="s">&quot;Backup allowance: &quot;</span> . <span class="v">$FZBackupMB</span> . <span class="s">&quot; MB, &quot;</span> . <span class="v">$FZBackupDown</span> . <span class="s">&quot;/&quot;</span> . <span class="v">$FZBackupUp</span> . <span class="s">&quot; per device&quot;</span>)
+<span class="v">$out</span> (<span class="s">&quot;Guests today    : Starlink &quot;</span> . <span class="v">$usedSL</span> . <span class="s">&quot; MB of &quot;</span> . [<span class="v">$cap</span> <span class="v">$FZPoolMB</span>] . <span class="s">&quot;, MTN &quot;</span> . <span class="v">$usedMTN</span> . <span class="s">&quot; MB of &quot;</span> . [<span class="v">$cap</span> <span class="v">$FZBackupPoolMB</span>])
 <span class="v">$out</span> (<span class="s">&quot;Guest VPN       : &quot;</span> . <span class="v">$vpn</span> . <span class="s">&quot;, in tunnel now &quot;</span> . <span class="v">$vpnOn</span>)
 <span class="v">$out</span> (<span class="s">&quot;Traffic held    : &quot;</span> . <span class="v">$hold</span>)
 <span class="v">$out</span> (<span class="s">&quot;Clock           : &quot;</span> . [<span class="k">/system</span> clock get time] . <span class="s">&quot; (NTP &quot;</span> . <span class="v">$ntp</span> . <span class="s">&quot;)&quot;</span>)</code></pre></div>
