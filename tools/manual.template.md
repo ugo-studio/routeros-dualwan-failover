@@ -401,12 +401,24 @@ All settings live in **System → Scripts → FreeWiFi-Settings**. Change the va
 | `FZSpeedDown` / `FZSpeedUp` | `2M` / `1M` | Speed per device |
 | `FZTotalDown` / `FZTotalUp` | `10M` / `3M` | All guests together |
 | `FZResetTime` | `"00:00"` | When the daily allowance renews |
+| `FZPoolMB` | `0` | Daily data for **all** guests together on Starlink, in MB (`0` = no cap). When it is used up, guests see "used up today's data" until `FZResetTime` |
+| `FZBackupPoolMB` | `1024` | Daily data for **all** guests together on MTN, in MB (`0` = no cap). When it is used up, guests pause while on MTN and are back as soon as Starlink is |
 | `FZBackup` | `"short"` | What guests do when Starlink drops (see below) |
 | `FZGraceSec` | `60` | How long a drop counts as "short" |
 | `FZBackupMB`, `FZBackupDown/Up`, `FZBackupTotalDown/Up` | `50`, `512k/256k`, `2M/1M` | Lower limits on MTN (only with `"always"`) |
 | `FZVPN` | `"off"` | VPN for guest traffic (see below) |
 | `FZWGProfile` / `FZWGIf` | `""` / `wg-guest` | Profile and tunnel name for `FZVPN "own"` |
 | `FZGateway`, `FZNetwork`, `FZPool`, `FZLease` | `10.77.0.1`, `10.77.0.0/23`, … | Guest network. Only change it if it clashes |
+
+### Daily data caps for all guests (FZPoolMB, FZBackupPoolMB)
+
+Every second the router counts all guest traffic (both directions, VPN traffic included) and adds it to the link that is carrying it at that moment. You pay for MTN by the GB, so it has a cap by default (`FZBackupPoolMB 1024`). Starlink has no cap by default (`FZPoolMB 0`).
+
+- **MTN cap used up:** guests pause while on MTN (the page says "short break") and are back as soon as Starlink is. This applies in `"short"` mode too, during the grace period.
+- **Starlink cap used up:** guests see "Free WiFi has used up today's data. It is back at …" until `FZResetTime`.
+- Both counts start again at `FZResetTime` (or when you run `FZ-Reset`). They are saved every 10 minutes, so a reboot loses at most 10 minutes of counting.
+- `FZ-Status` shows the usage, for example `Guests today: Starlink 812 MB of no cap, MTN 240 MB of 1024 MB`.
+- The count is what guests send and receive. Your MTN bill can be a little higher than this count because of VPN and protocol overhead (a few percent), so leave some margin.
 
 ### When Starlink drops (FZBackup)
 
@@ -444,7 +456,8 @@ While a tunnel is paused (`FO-VPN-Toggle`, or the interface disabled), guests go
 
 - **open**: normal.
 - **backup**: on MTN with the backup limits.
-- **offline**: Starlink has been down too long.
+- **full**: the Starlink cap for all guests (`FZPoolMB`) is used up.
+- **offline**: Starlink has been down too long, or the MTN cap (`FZBackupPoolMB`) is used up while on MTN.
 - **closed**: outside opening hours, or the clock is not synced yet.
 - **off**: switched off.
 
@@ -465,10 +478,10 @@ The page sources are in `src/portal/` in the repository. `FZ-Page` writes them i
 ### Free WiFi objects
 
 - **Scripts:** `FreeWiFi-Settings`, `FZ-Apply`, `FZ-Tick`, `FZ-Mode`, `FZ-Page`, `FZ-Reset`, `FZ-Toggle`, `FZ-Status`
-- **Schedulers:** `FZ-Tick` (1s), `FZ-Reset` (daily at `FZResetTime`)
+- **Schedulers:** `FZ-Tick` (1s), `FZ-Reset` (daily at `FZResetTime`; its comment holds today's guest usage)
 - **Network:** bridge `fz-bridge`, WiFi interfaces `fz-<radio>`, address/pool/DHCP `fz-pool` / `fz-dhcp`, bridge filter `FZ`
 - **Hotspot:** server and profile `FZ`, user profile `FZ-Free`, users with comment `FZ-Auto`, pages in `fz/`
-- **Firewall:** filter `FZ-In`, `FZ-Fwd`, `FZ-Hold`; mangle `FZ-VPN`, `FZ-MSS`; NAT `FZ-VPN-NAT`; address lists `FZ-Net`, `FZ-Block`; IPv6 filter `FZ-In`
+- **Firewall:** filter `FZ-In`, `FZ-Fwd`, `FZ-Hold`; mangle `FZ-VPN`, `FZ-MSS`, `FZ-Count-Up`, `FZ-Count-Down` (data cap counters); NAT `FZ-VPN-NAT`; address lists `FZ-Net`, `FZ-Block`; IPv6 filter `FZ-In`
 - **Queue:** `FZ-Guests` (parent of one queue per device), queue type `FZ-fq` (fq-codel)
 - **VPN (own mode):** interface `FZWGIf`, routing table `FZ-VPN`, route `FZ-VPN-Default`
 

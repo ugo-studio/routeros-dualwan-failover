@@ -190,6 +190,13 @@ def build():
     return "\n".join(o) + "\n"
 
 
+def FZ_NEW_SETTINGS(settings):
+    """Settings blocks added after the first release: (key that marks the block,
+    the block text, text of the section it goes before)."""
+    m = re.search(r"# ---- Daily data cap for ALL free devices.*?\n\n", settings, re.S)
+    return [("FZPoolMB", m.group(0), "# ---- When Starlink drops")]
+
+
 def build_fz():
     o = []
     w = o.append
@@ -208,8 +215,20 @@ def build_fz():
         w(f'/system script add name="{name}" policy={pol} dont-require-permissions=no source={literal(load(fname, strip))}')
     w("")
     w("# 2. Settings: kept if present")
+    settings = load("FreeWiFi-Settings.rsc", False)
     w(':if ([:len [/system script find name="FreeWiFi-Settings"]] = 0) do={')
-    w(f'  /system script add name="FreeWiFi-Settings" policy={FZ_SETTINGS_POLICY} source={literal(load("FreeWiFi-Settings.rsc", False))}')
+    w(f'  /system script add name="FreeWiFi-Settings" policy={FZ_SETTINGS_POLICY} source={literal(settings)}')
+    w("} else={")
+    w("  # Upgrade: add settings that are new in this version, keep your values")
+    w('  :local s [/system script get [find name="FreeWiFi-Settings"] source]')
+    for key, block, before in FZ_NEW_SETTINGS(settings):
+        w(f'  :if ([:typeof [:find $s ":global {key} "]] != "num") do={{')
+        w(f"    :local add {literal(block)}")
+        w(f'    :local a [:find $s "{before}"]')
+        w('    :if ([:typeof $a] = "num") do={ :set s ([:pick $s 0 $a] . $add . [:pick $s $a [:len $s]]) } else={ :set s ($s . "\n" . $add) }')
+        w(f'    :log warning "FZ v1: added {key} to FreeWiFi-Settings"')
+        w("  }")
+    w('  /system script set [find name="FreeWiFi-Settings"] source=$s')
     w("}")
     w("")
     w("# 3. Build the free WiFi")

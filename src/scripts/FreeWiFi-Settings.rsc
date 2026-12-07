@@ -41,6 +41,14 @@
 # Log a device out after this long without traffic (stops the clock)
 :global FZIdle "5m"
 
+# ---- Daily data cap for ALL free devices together ----------------
+# On Starlink, MB per day (0 = no cap). When it is used up, guests see
+# "used up today's data" until FZResetTime
+:global FZPoolMB 0
+# On MTN, MB per day (0 = no cap). When it is used up, guests pause while
+# on MTN and are back as soon as Starlink is
+:global FZBackupPoolMB 1024
+
 # ---- When Starlink drops -----------------------------------------
 # "never"  = guests use Starlink only. They pause during drops and, after
 #            FZGraceSec, see "short break" until Starlink is back

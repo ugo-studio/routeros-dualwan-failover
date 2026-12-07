@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 (2026-12-07)
+
+- Free WiFi: daily data caps for all guests together, one per link: `FZPoolMB` (Starlink, default 0 = no cap) and `FZBackupPoolMB` (MTN, default 1024 MB)
+  - MTN cap used up: guests pause while on MTN; Starlink cap used up: new state `full` until `FZResetTime`
+  - Usage shown in `FZ-Status`, kept across reboots, reset by `FZ-Reset`
+- `fz-install.rsc` adds new settings to an existing FreeWiFi-Settings and keeps your values
+
 ## 2.1.0 (2026-12-06)
 
 - New optional free WiFi (freemium) add-on: `fz-install.rsc` / `fz-remove.rsc`

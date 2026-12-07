@@ -21,6 +21,7 @@ function tries(k){try{if(k!=null)sessionStorage.fz=k;return +(sessionStorage.fz|
 var lim={FZ_TIME:"You have used today's free time.",FZ_DATA:"You have used today's free data."};
 if(st=="closed")say("Free WiFi is closed right now.","Open daily "+hrs+".");
 else if(st=="offline")say("Free WiFi is taking a short break.","Please try again in a few minutes.");
+else if(st=="full")say("Free WiFi has used up today's data.","It is back at "+rst+".");
 else if(st=="off")say("Free WiFi is not available right now.");
 else if(lim[e])say(lim[e],"Your free allowance renews at "+rst+".");
 else if(e=="FZ_BUSY")say("This device is already connected.");

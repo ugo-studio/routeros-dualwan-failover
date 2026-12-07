@@ -15,7 +15,7 @@
     :global FZEnabled; :global FZHours; :global FZBrand; :global FZSSID; :global FZWiFiPass; :global FZRadios\n\
     :global FZLogin; :global FZDailyTime; :global FZDailyMB; :global FZSpeedDown; :global FZSpeedUp\n\
     :global FZTotalDown; :global FZTotalUp; :global FZResetTime; :global FZIdle; :global FZBackup; :global FZGraceSec\n\
-    :global FZBackupMB; :global FZBackupDown; :global FZBackupUp; :global FZBackupTotalDown; :global FZBackupTotalUp\n\
+    :global FZPoolMB; :global FZBackupPoolMB; :global FZBackupMB; :global FZBackupDown; :global FZBackupUp; :global FZBackupTotalDown; :global FZBackupTotalUp\n\
     :global FZVPN; :global FZWGProfile; :global FZWGIf; :global FZGateway; :global FZNetwork; :global FZPool; :global FZLease\n\
     :global FOWGIf; :global FOMSS\n\
     :global FZDriver; :global FZMode; :global FZBusy; :global FZDown; :global FZAddUser\n\
@@ -31,6 +31,7 @@
         :if ([:typeof [:find \$v \$c]] = \"num\") do={ :error (\"FZ-Apply: remove the character \" . \$c . \" from \\\"\" . \$v . \"\\\"\") }\n\
       }\n\
     }\n\
+    :if ([:typeof [:tonum \$FZPoolMB]] != \"num\" || [:typeof [:tonum \$FZBackupPoolMB]] != \"num\") do={ :error \"FZ-Apply: FZPoolMB and FZBackupPoolMB must be numbers (0 = no cap)\" }\n\
     :if (\$FZWiFiPass != \"\" && [:len \$FZWiFiPass] < 8) do={ :error \"FZ-Apply: FZWiFiPass needs 8 or more characters (or \\\"\\\" for open WiFi)\" }\n\
     :if (\$FZHours != \"always\") do={\n\
       :local d [:find \$FZHours \"-\"]\n\
@@ -197,6 +198,14 @@
     # Existing guests get the new limits at their next login\n\
     /ip hotspot user set [find comment=\"FZ-Auto\"] limit-uptime=\$FZDailyTime limit-bytes-total=([:tonum \$FZDailyMB] * 1048576)\n\
     \n\
+    # Counters for the guests' daily data caps (kept, so the counts carry on)\n\
+    :if ([:len [/ip firewall mangle find comment=\"FZ-Count-Up\"]] = 0) do={\n\
+      /ip firewall mangle add chain=forward in-interface=fz-bridge action=passthrough comment=\"FZ-Count-Up\"\n\
+    }\n\
+    :if ([:len [/ip firewall mangle find comment=\"FZ-Count-Down\"]] = 0) do={\n\
+      /ip firewall mangle add chain=forward out-interface=fz-bridge action=passthrough comment=\"FZ-Count-Down\"\n\
+    }\n\
+    \n\
     # 7. Guest VPN\n\
     /ip firewall mangle remove [find comment=\"FZ-VPN\"]\n\
     /ip firewall mangle remove [find comment=\"FZ-MSS\"]\n\
@@ -259,14 +268,31 @@
     :set FZMode \"apply\"\n\
     :set FZBusy false\n\
     /system scheduler enable [find name=\"FZ-Tick\"]\n\
-    :log warning (\"FZ-Apply: done. enabled=\" . \$FZEnabled . \" hours=\" . \$FZHours . \" login=\" . \$FZLogin . \" backup=\" . \$FZBackup . \" vpn=\" . \$FZVPN . \" radios=\" . [:tostr \$radios])\n"
+    :log warning (\"FZ-Apply: done. enabled=\" . \$FZEnabled . \" hours=\" . \$FZHours . \" login=\" . \$FZLogin . \" backup=\" . \$FZBackup . \" caps=\" . \$FZPoolMB . \"/\" . \$FZBackupPoolMB . \"MB vpn=\" . \$FZVPN . \" rad\
+    ios=\" . [:tostr \$radios])\n"
 /system script remove [find name="FZ-Tick"]
 /system script add name="FZ-Tick" policy=read,write,policy,test dont-require-permissions=no source=":global FZEnabled; :global FZHours; :global FZBackup; :global FZGraceSec; :global FZVPN; :global FZWGIf; :global FOWGIf\n\
     :global FZMode; :global FZNext; :global FZBusy; :global FZDown; :global FZAddUser\n\
+    :global FZPoolMB; :global FZBackupPoolMB; :global FZUsedSL; :global FZUsedMTN; :global FZLastBytes; :global FZSaveTick\n\
     :if ([:typeof \$FZEnabled] = \"nothing\") do={ /system script run FreeWiFi-Settings }\n\
     :if ([:typeof \$FOWGIf] = \"nothing\") do={ /system script run Starlink-Settings }\n\
     :if ([:typeof \$FZDown] = \"nothing\") do={ :set FZDown 0 }\n\
     :if ([:typeof \$FZBusy] = \"nothing\") do={ :set FZBusy false }\n\
+    :if ([:typeof \$FZPoolMB] = \"nothing\") do={ :set FZPoolMB 0 }\n\
+    :if ([:typeof \$FZBackupPoolMB] = \"nothing\") do={ :set FZBackupPoolMB 1024 }\n\
+    :if ([:typeof \$FZUsedSL] = \"nothing\") do={\n\
+      :set FZUsedSL 0\n\
+      :set FZUsedMTN 0\n\
+      :set FZLastBytes -1\n\
+      :set FZSaveTick 0\n\
+      :do {\n\
+        :local c [:toarray [/system scheduler get [find name=\"FZ-Reset\"] comment]]\n\
+        :if ([:len \$c] = 3 && (\$c->0) = [/system clock get date]) do={\n\
+          :set FZUsedSL [:tonum (\$c->1)]\n\
+          :set FZUsedMTN [:tonum (\$c->2)]\n\
+        }\n\
+      } on-error={}\n\
+    }\n\
     :if ([:typeof \$FZAddUser] = \"nothing\") do={\n\
       :global FZAddUser do={\n\
         :global FZDailyTime; :global FZDailyMB; :global FZBackupMB; :global FZMode\n\
@@ -284,6 +310,22 @@
     :do { :set rtOff [/ip route get [:pick [/ip route find comment=\"FO-Starlink-Main\"] 0] disabled] } on-error={}\n\
     :if (\$rtOff) do={ :set FZDown (\$FZDown + 1) } else={ :set FZDown 0 }\n\
     :local late (\$FZDown >= [:tonum \$FZGraceSec])\n\
+    :local tot 0\n\
+    :do {\n\
+      :set tot ([/ip firewall mangle get [:pick [/ip firewall mangle find comment=\"FZ-Count-Up\"] 0] bytes] + [/ip firewall mangle get [:pick [/ip firewall mangle find comment=\"FZ-Count-Down\"] 0] bytes])\n\
+    } on-error={}\n\
+    :local delta (\$tot - \$FZLastBytes)\n\
+    :if (\$delta < 0) do={ :set delta \$tot }\n\
+    :if (\$FZLastBytes < 0) do={ :set delta 0 }\n\
+    :set FZLastBytes \$tot\n\
+    :if (\$rtOff) do={ :set FZUsedMTN (\$FZUsedMTN + \$delta) } else={ :set FZUsedSL (\$FZUsedSL + \$delta) }\n\
+    :set FZSaveTick (\$FZSaveTick + 1)\n\
+    :if (\$FZSaveTick >= 600) do={\n\
+      :set FZSaveTick 0\n\
+      :do { /system scheduler set [find name=\"FZ-Reset\"] comment=([/system clock get date] . \",\" . \$FZUsedSL . \",\" . \$FZUsedMTN) } on-error={}\n\
+    }\n\
+    :local slFull ([:tonum \$FZPoolMB] > 0 && \$FZUsedSL >= ([:tonum \$FZPoolMB] * 1048576))\n\
+    :local mtnFull ([:tonum \$FZBackupPoolMB] > 0 && \$FZUsedMTN >= ([:tonum \$FZBackupPoolMB] * 1048576))\n\
     :local open true\n\
     :if (\$FZHours != \"always\") do={\n\
       :local d [:find \$FZHours \"-\"]\n\
@@ -295,9 +337,11 @@
     }\n\
     :local m \"open\"\n\
     :if (\$rtOff && \$late) do={ :if (\$FZBackup = \"always\") do={ :set m \"backup\" } else={ :set m \"offline\" } }\n\
+    :if (\$rtOff && \$mtnFull) do={ :set m \"offline\" }\n\
+    :if (!\$rtOff && \$slFull) do={ :set m \"full\" }\n\
     :if (!\$open) do={ :set m \"closed\" }\n\
     :if (\$FZEnabled != \"yes\") do={ :set m \"off\" }\n\
-    :local hold (\$m = \"off\" || \$m = \"closed\" || \$m = \"offline\" || (\$rtOff && \$FZBackup = \"never\"))\n\
+    :local hold (\$m = \"off\" || \$m = \"closed\" || \$m = \"offline\" || \$m = \"full\" || (\$rtOff && \$FZBackup = \"never\"))\n\
     :foreach r in=[/ip firewall filter find comment=\"FZ-Hold\"] do={\n\
       :if ([/ip firewall filter get \$r disabled] = \$hold) do={\n\
         :if (\$hold) do={ /ip firewall filter enable \$r } else={ /ip firewall filter disable \$r }\n\
@@ -391,10 +435,10 @@
     . \$state . \"\\\",lm=\\\"\" . \$login . \"\\\",hrs=\\\"\" . \$hours . \"\\\",rst=\\\"\" . \$reset . \"\\\",e=\\\"\\\$(error)\\\";\\nvar m=document.getElementById(\\\"m\\\"),b=document.getElementById(\\\"b\\\"),n=document.getElementById(\\\"n\
     \\\");\\nfunction say(a,c){m.textContent=a;n.textContent=c||\\\"\\\"}\\nfunction tries(k){try{if(k!=null)sessionStorage.fz=k;return +(sessionStorage.fz||0)}catch(x){return 9}}\\nvar lim={FZ_TIME:\\\"You have use\
     d today's free time.\\\",FZ_DATA:\\\"You have used today's free data.\\\"};\\nif(st==\\\"closed\\\")say(\\\"Free WiFi is closed right now.\\\",\\\"Open daily \\\"+hrs+\\\".\\\");\\nelse if(st==\\\"offline\\\")say(\\\"Free WiFi is \
-    taking a short break.\\\",\\\"Please try again in a few minutes.\\\");\\nelse if(st==\\\"off\\\")say(\\\"Free WiFi is not available right now.\\\");\\nelse if(lim[e])say(lim[e],\\\"Your free allowance renews at \\\"+rst+\
-    \\\".\\\");\\nelse if(e==\\\"FZ_BUSY\\\")say(\\\"This device is already connected.\\\");\\nelse if(e&&tries()<3){tries(tries()+1);say(\\\"Connecting…\\\");setTimeout(function(){document.f.submit()},2500)}\\nelse if(e){s\
-    ay(\\\"We could not connect you.\\\",\\\"Tap to try again.\\\");b.hidden=false;tries(0)}\\nelse if(lm==\\\"auto\\\")document.f.submit();\\nelse{say(\\\"Free internet. No sign-up needed.\\\");b.hidden=false}\\n</script>\\\
-    n</body></html>\\n\") }\n\
+    taking a short break.\\\",\\\"Please try again in a few minutes.\\\");\\nelse if(st==\\\"full\\\")say(\\\"Free WiFi has used up today's data.\\\",\\\"It is back at \\\"+rst+\\\".\\\");\\nelse if(st==\\\"off\\\")say(\\\"Free WiFi i\
+    s not available right now.\\\");\\nelse if(lim[e])say(lim[e],\\\"Your free allowance renews at \\\"+rst+\\\".\\\");\\nelse if(e==\\\"FZ_BUSY\\\")say(\\\"This device is already connected.\\\");\\nelse if(e&&tries()<3){trie\
+    s(tries()+1);say(\\\"Connecting…\\\");setTimeout(function(){document.f.submit()},2500)}\\nelse if(e){say(\\\"We could not connect you.\\\",\\\"Tap to try again.\\\");b.hidden=false;tries(0)}\\nelse if(lm==\\\"auto\\\")\
+    document.f.submit();\\nelse{say(\\\"Free internet. No sign-up needed.\\\");b.hidden=false}\\n</script>\\n</body></html>\\n\") }\n\
       :if (\$p = \"alogin.html\") do={ :set c (\"<!DOCTYPE html>\\n<html><head>\\n<meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\">\\n<meta http-equiv=\\\"pragma\\\" con\
     tent=\\\"no-cache\\\"><meta http-equiv=\\\"expires\\\" content=\\\"-1\\\">\\n<title>\" . \$brand . \"</title>\\n<style>\\nbody{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b122\
     0;color:#e5e7eb;min-height:100vh;display:flex;align-items:center;justify-content:center}\\nmain{max-width:22rem;padding:2rem 1.5rem;text-align:center}\\nh1{font-size:1.7rem;margin:0 0 .25rem;letter-spac\
@@ -433,7 +477,11 @@
 /system script add name="FZ-Reset" policy=read,write,policy,test dont-require-permissions=no source="# FZ-Reset: runs daily at FZResetTime. Renews every device's allowance and\n\
     # forgets devices that are no longer around (keeps the user list short,\n\
     # also of phones that changed their random MAC).\n\
-    :global FZMode; :global FZBusy\n\
+    :global FZMode; :global FZBusy; :global FZUsedSL; :global FZUsedMTN\n\
+    # The guests' daily data caps start again\n\
+    :set FZUsedSL 0\n\
+    :set FZUsedMTN 0\n\
+    /system scheduler set [find name=\"FZ-Reset\"] comment=([/system clock get date] . \",0,0\")\n\
     :local here [:toarray \"\"]\n\
     :foreach h in=[/ip hotspot host find server=\"FZ\"] do={ :set here (\$here, [:tostr [/ip hotspot host get \$h mac-address]]) }\n\
     :local gone 0\n\
@@ -470,7 +518,7 @@
     :global FZMode; :global FZEnabled; :global FZHours; :global FZLogin; :global FZBackup; :global FZGraceSec\n\
     :global FZVPN; :global FZWGProfile; :global FZDailyTime; :global FZDailyMB; :global FZSpeedDown; :global FZSpeedUp\n\
     :global FZTotalDown; :global FZTotalUp; :global FZBackupMB; :global FZBackupDown; :global FZBackupUp; :global FZDown\n\
-    :global FZSSID; :global FZResetTime\n\
+    :global FZSSID; :global FZResetTime; :global FZPoolMB; :global FZBackupPoolMB; :global FZUsedSL; :global FZUsedMTN\n\
     :if ([:typeof \$FZEnabled] = \"nothing\") do={ /system script run FreeWiFi-Settings }\n\
     :local out do={ :put \$1; :log info (\"FZ-Status: \" . \$1) }\n\
     \n\
@@ -480,6 +528,9 @@
     :if ([:len [/ip firewall filter find comment=\"FZ-Hold\" disabled=no]] > 0) do={ :set hold \"yes\" }\n\
     :local ntp \"not checked\"\n\
     :do { :set ntp [/system ntp client get status] } on-error={}\n\
+    :local cap do={ :if ([:tonum \$1] > 0) do={ :return (\$1 . \" MB\") }; :return \"no cap\" }\n\
+    :local usedSL ([:tonum \$FZUsedSL] / 1048576)\n\
+    :local usedMTN ([:tonum \$FZUsedMTN] / 1048576)\n\
     :local vpn \$FZVPN\n\
     :if (\$FZVPN = \"own\") do={ :set vpn (\"own (\" . \$FZWGProfile . \")\") }\n\
     \n\
@@ -490,6 +541,7 @@
     \$out (\"Free allowance  : \" . \$FZDailyTime . \", \" . \$FZDailyMB . \" MB, \" . \$FZSpeedDown . \"/\" . \$FZSpeedUp . \" per device, \" . \$FZTotalDown . \"/\" . \$FZTotalUp . \" total\")\n\
     \$out (\"When primary down: \" . \$FZBackup . \" after \" . \$FZGraceSec . \"s (down now \" . \$FZDown . \"s)\")\n\
     \$out (\"Backup allowance: \" . \$FZBackupMB . \" MB, \" . \$FZBackupDown . \"/\" . \$FZBackupUp . \" per device\")\n\
+    \$out (\"Guests today    : Starlink \" . \$usedSL . \" MB of \" . [\$cap \$FZPoolMB] . \", MTN \" . \$usedMTN . \" MB of \" . [\$cap \$FZBackupPoolMB])\n\
     \$out (\"Guest VPN       : \" . \$vpn . \", in tunnel now \" . \$vpnOn)\n\
     \$out (\"Traffic held    : \" . \$hold)\n\
     \$out (\"Clock           : \" . [/system clock get time] . \" (NTP \" . \$ntp . \")\")\n"
@@ -539,6 +591,14 @@
     # Log a device out after this long without traffic (stops the clock)\n\
     :global FZIdle \"5m\"\n\
     \n\
+    # ---- Daily data cap for ALL free devices together ----------------\n\
+    # On Starlink, MB per day (0 = no cap). When it is used up, guests see\n\
+    # \"used up today's data\" until FZResetTime\n\
+    :global FZPoolMB 0\n\
+    # On MTN, MB per day (0 = no cap). When it is used up, guests pause while\n\
+    # on MTN and are back as soon as Starlink is\n\
+    :global FZBackupPoolMB 1024\n\
+    \n\
     # ---- When Starlink drops -----------------------------------------\n\
     # \"never\"  = guests use Starlink only. They pause during drops and, after\n\
     #            FZGraceSec, see \"short break\" until Starlink is back\n\
@@ -570,6 +630,24 @@
     :global FZNetwork \"10.77.0.0/23\"\n\
     :global FZPool \"10.77.0.10-10.77.1.250\"\n\
     :global FZLease \"15m\"\n"
+} else={
+  # Upgrade: add settings that are new in this version, keep your values
+  :local s [/system script get [find name="FreeWiFi-Settings"] source]
+  :if ([:typeof [:find $s ":global FZPoolMB "]] != "num") do={
+    :local add "# ---- Daily data cap for ALL free devices together ----------------\n\
+    # On Starlink, MB per day (0 = no cap). When it is used up, guests see\n\
+    # \"used up today's data\" until FZResetTime\n\
+    :global FZPoolMB 0\n\
+    # On MTN, MB per day (0 = no cap). When it is used up, guests pause while\n\
+    # on MTN and are back as soon as Starlink is\n\
+    :global FZBackupPoolMB 1024\n\
+    \n"
+    :local a [:find $s "# ---- When Starlink drops"]
+    :if ([:typeof $a] = "num") do={ :set s ([:pick $s 0 $a] . $add . [:pick $s $a [:len $s]]) } else={ :set s ($s . "
+" . $add) }
+    :log warning "FZ v1: added FZPoolMB to FreeWiFi-Settings"
+  }
+  /system script set [find name="FreeWiFi-Settings"] source=$s
 }
 
 # 3. Build the free WiFi
