@@ -131,11 +131,13 @@
     # 4. Firewall. Guests reach the router only for DHCP, DNS and the login page,\n\
     #    and the internet only (no LAN, no VPN networks, no modem admin pages).\n\
     /ip firewall filter remove [find comment~\"^FZ-\"]\n\
+    # The hotspot moves guest DNS to its own port 64872 (UDP and TCP). Allow it here\n\
+    # too: its own allow rules can end up below ours after it restarts.\n\
     :local anchor [:pick [/ip firewall filter find dynamic=no] 0]\n\
     :local rules { {\"input\";\"in-interface=fz-bridge connection-state=established,related action=accept\";\"FZ-In\"}; {\"input\";\"in-interface=fz-bridge protocol=udp dst-port=67 action=accept\";\"FZ-In\"}; {\"input\
-    \";\"in-interface=fz-bridge protocol=udp dst-port=53 action=accept\";\"FZ-In\"}; {\"input\";\"in-interface=fz-bridge protocol=tcp dst-port=53 action=accept\";\"FZ-In\"}; {\"input\";\"in-interface=fz-bridge protocol\
-    =tcp dst-port=64872-64875 action=accept\";\"FZ-In\"}; {\"input\";\"in-interface=fz-bridge action=drop\";\"FZ-In\"}; {\"forward\";\"in-interface=fz-bridge dst-address-list=FZ-Block action=drop\";\"FZ-Fwd\"}; {\"forwar\
-    d\";\"out-interface=fz-bridge connection-state=new action=drop\";\"FZ-Fwd\"}; {\"forward\";\"in-interface=fz-bridge action=drop disabled=yes\";\"FZ-Hold\"} }\n\
+    \";\"in-interface=fz-bridge protocol=udp dst-port=53,64872 action=accept\";\"FZ-In\"}; {\"input\";\"in-interface=fz-bridge protocol=tcp dst-port=53,64872-64875 action=accept\";\"FZ-In\"}; {\"input\";\"in-interface=\
+    fz-bridge action=drop\";\"FZ-In\"}; {\"forward\";\"in-interface=fz-bridge dst-address-list=FZ-Block action=drop\";\"FZ-Fwd\"}; {\"forward\";\"out-interface=fz-bridge connection-state=new action=drop\";\"FZ-Fwd\"}; {\
+    \"forward\";\"in-interface=fz-bridge action=drop disabled=yes\";\"FZ-Hold\"} }\n\
     :foreach r in=\$rules do={\n\
       :local cmd (\"/ip firewall filter add chain=\" . (\$r->0) . \" \" . (\$r->1) . \" comment=\\\"\" . (\$r->2) . \"\\\"\")\n\
       :if ([:typeof \$anchor] = \"id\") do={ :set cmd (\$cmd . \" place-before=\" . \$anchor) }\n\

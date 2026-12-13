@@ -1634,13 +1634,14 @@ body {
 <span class="c"># 4. Firewall. Guests reach the router only for DHCP, DNS and the login page,</span>
 <span class="c">#    and the internet only (no LAN, no VPN networks, no modem admin pages).</span>
 <span class="k">/ip</span> firewall filter remove [find comment~<span class="s">&quot;^FZ-&quot;</span>]
+<span class="c"># The hotspot moves guest DNS to its own port 64872 (UDP and TCP). Allow it here</span>
+<span class="c"># too: its own allow rules can end up below ours after it restarts.</span>
 <span class="k">:local</span> anchor [<span class="k">:pick</span> [<span class="k">/ip</span> firewall filter find <span class="p">dynamic</span>=no] 0]
 <span class="k">:local</span> rules { \
   {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge connection-state=established,related action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
   {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=udp dst-port=67 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
-  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=udp dst-port=53 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
-  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=tcp dst-port=53 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
-  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=tcp dst-port=64872-64875 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=udp dst-port=53,64872 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
+  {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge protocol=tcp dst-port=53,64872-64875 action=accept&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
   {<span class="s">&quot;input&quot;</span>;<span class="s">&quot;in-interface=fz-bridge action=drop&quot;</span>;<span class="s">&quot;FZ-In&quot;</span>}; \
   {<span class="s">&quot;forward&quot;</span>;<span class="s">&quot;in-interface=fz-bridge dst-address-list=FZ-Block action=drop&quot;</span>;<span class="s">&quot;FZ-Fwd&quot;</span>}; \
   {<span class="s">&quot;forward&quot;</span>;<span class="s">&quot;out-interface=fz-bridge connection-state=new action=drop&quot;</span>;<span class="s">&quot;FZ-Fwd&quot;</span>}; \

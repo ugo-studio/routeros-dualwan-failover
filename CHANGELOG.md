@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 (2026-12-13)
+
+- Free WiFi fix: guests could lose DNS ("no internet") after the hotspot restarted, because its own allow rules ended up below the guest firewall. The guest firewall now allows the hotspot DNS port (UDP/TCP 64872) itself
+
 ## 2.2.0 (2026-12-07)
 
 - Free WiFi: daily data caps for all guests together, one per link: `FZPoolMB` (Starlink, default 0 = no cap) and `FZBackupPoolMB` (MTN, default 1024 MB)

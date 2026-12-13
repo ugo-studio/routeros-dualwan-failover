@@ -1215,13 +1215,14 @@ Policies: `read, write, policy, test, sensitive`
 # 4. Firewall. Guests reach the router only for DHCP, DNS and the login page,
 #    and the internet only (no LAN, no VPN networks, no modem admin pages).
 /ip firewall filter remove [find comment~"^FZ-"]
+# The hotspot moves guest DNS to its own port 64872 (UDP and TCP). Allow it here
+# too: its own allow rules can end up below ours after it restarts.
 :local anchor [:pick [/ip firewall filter find dynamic=no] 0]
 :local rules { \
   {"input";"in-interface=fz-bridge connection-state=established,related action=accept";"FZ-In"}; \
   {"input";"in-interface=fz-bridge protocol=udp dst-port=67 action=accept";"FZ-In"}; \
-  {"input";"in-interface=fz-bridge protocol=udp dst-port=53 action=accept";"FZ-In"}; \
-  {"input";"in-interface=fz-bridge protocol=tcp dst-port=53 action=accept";"FZ-In"}; \
-  {"input";"in-interface=fz-bridge protocol=tcp dst-port=64872-64875 action=accept";"FZ-In"}; \
+  {"input";"in-interface=fz-bridge protocol=udp dst-port=53,64872 action=accept";"FZ-In"}; \
+  {"input";"in-interface=fz-bridge protocol=tcp dst-port=53,64872-64875 action=accept";"FZ-In"}; \
   {"input";"in-interface=fz-bridge action=drop";"FZ-In"}; \
   {"forward";"in-interface=fz-bridge dst-address-list=FZ-Block action=drop";"FZ-Fwd"}; \
   {"forward";"out-interface=fz-bridge connection-state=new action=drop";"FZ-Fwd"}; \
